@@ -215,8 +215,17 @@ input[type=checkbox] {
     margin: 0 auto; /* Center the QR code */
 }
 
+/* White quiet zone around the QR code (visible in dark mode) */
+#qrcode:not(:empty) {
+    background: #fff;
+    padding: 16px;
+    box-sizing: border-box;
+}
+
 /* Ensure the QR code canvas is responsive */
-#qrcode canvas {
+#qrcode canvas,
+#qrcode img {
+    display: block;
     width: 100% !important;
     height: auto !important;
 }

@@ -5,3 +5,4 @@ cmd/psweb/__debug_bin*
 psweb
 Dockerfile.test
 .vscode/*
+*.tar.gz

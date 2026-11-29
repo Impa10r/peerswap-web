@@ -1,5 +1,10 @@
 # Versions
 
+## 7.0.3
+
+- Add white border around QR in dark mode
+- Bump Go to 1.27.4 and dependencies (vulnerability fixes)
+
 ## 7.0.2
 
 - Pin PeerSwap v7.0.2 in docker image
