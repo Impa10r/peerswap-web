@@ -229,4 +229,4 @@ The process bears no risk to the participants. If any joiner becomes unresponsiv
 
 # Support
 
-Join our [Discord channel](https://peerswap.dev](https://discord.gg/MSNt8eyZrT) or open an Issue at [PSWeb GitHub](https://github.com/Impa10r/peerswap-web/issues).
+Join our [Discord channel](https://discord.gg/MSNt8eyZrT) or open an Issue at [PSWeb GitHub](https://github.com/Impa10r/peerswap-web/issues).
