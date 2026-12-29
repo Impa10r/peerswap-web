@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"math"
@@ -1711,13 +1712,13 @@ func updateHandler(w http.ResponseWriter, r *http.Request) {
 		  <table>
 		  <table style="table-layout:fixed; width: 100%">
 			<tr><td style="width:30%; text-align: right">ID:</td><td style="overflow-wrap: break-word;">`
-	swapData += swap.Id
+	swapData += html.EscapeString(swap.Id)
 	swapData += `</td></tr>
 			<tr><td style="text-align: right">Created At:</td><td >`
 	swapData += time.Unix(swap.CreatedAt, 0).Format("2006-01-02 15:04:05")
 	swapData += `</td></tr>
 			<tr><td style="text-align: right">Asset:</td><td>`
-	swapData += swap.Asset
+	swapData += html.EscapeString(swap.Asset)
 	swapData += `</td></tr>
 			<tr><td style="text-align: right">Type:</td><td>`
 	swapData += swap.Type
@@ -1744,28 +1745,28 @@ func updateHandler(w http.ResponseWriter, r *http.Request) {
 	swapData += formatWithThousandSeparators(swap.Amount)
 	swapData += ` sats</td></tr>
 			<tr><td style="text-align: right">ChannelId:</td><td>`
-	swapData += swap.ChannelId
+	swapData += html.EscapeString(swap.ChannelId)
 	swapData += `</td></tr>`
 	if swap.OpeningTxId != "" {
 		swapData += `<tr><td style="text-align: right">OpeningTxId:</td><td style="overflow-wrap: break-word;">`
 		swapData += `&nbsp<a href="`
-		swapData += url + swap.OpeningTxId
+		swapData += url + html.EscapeString(swap.OpeningTxId)
 		swapData += `" target="_blank">`
-		swapData += swap.OpeningTxId
+		swapData += html.EscapeString(swap.OpeningTxId)
 		swapData += `</a>`
 	}
 	if swap.ClaimTxId != "" {
 		swapData += `</td></tr>
 			<tr><td style="text-align: right">ClaimTxId:</td><td style="overflow-wrap: break-word;">`
 		swapData += `&nbsp<a href="`
-		swapData += url + swap.ClaimTxId
+		swapData += url + html.EscapeString(swap.ClaimTxId)
 		swapData += `" target="_blank">`
-		swapData += swap.ClaimTxId
+		swapData += html.EscapeString(swap.ClaimTxId)
 		swapData += `</a></td></tr>`
 	}
 	if swap.CancelMessage != "" {
 		swapData += `<tr><td style="text-align: right">CancelMsg:</td><td>`
-		swapData += swap.CancelMessage
+		swapData += html.EscapeString(swap.CancelMessage)
 		swapData += `</td></tr>`
 	}
 	swapData += `<tr><td style="text-align: right">LndChanId:</td><td>`
