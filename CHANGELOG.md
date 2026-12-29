@@ -4,8 +4,10 @@
 
 - Pin PeerSwap v7.0.3 in docker image
 - Escape node aliases and peer-supplied swap text (XSS fix)
+- Send the token in `auth.token` that peerswapd v7.1.0 requires on every call. `PEERSWAP_TOKENFILE` sets another path. Older peerswapd versions keep working without the token.
+- Mark suspicious peers among non-PeerSwap channels and allow removing the mark there and on the peer page
 - Add white border around QR in dark mode
-- Bump Go to 1.27.4 and dependencies (vulnerability fixes)
+- Bump Go to 1.27.5 and dependencies (vulnerability fixes)
 
 ## 7.0.2
 

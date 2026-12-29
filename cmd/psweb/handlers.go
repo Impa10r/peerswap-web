@@ -192,7 +192,7 @@ func indexHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		otherPeers := res5.GetPeers()
 
-		nonPeerTable = convertOtherPeersToHTMLTable(otherPeers, outboundFeeRates, inboundFeeRates, showAll)
+		nonPeerTable = convertOtherPeersToHTMLTable(otherPeers, suspiciousPeers, outboundFeeRates, inboundFeeRates, showAll)
 
 		if nonPeerTable == "" && popupMessage == "" {
 			popupMessage = "🥳 Congratulations, all your peers use PeerSwap!"
@@ -2783,9 +2783,19 @@ func submitHandler(w http.ResponseWriter, r *http.Request) {
 
 		case "unsuspectPeer":
 			nodeId := r.FormValue("nodeId")
+			// Only fixed pages, so the form cannot redirect elsewhere.
+			fromHome := r.FormValue("from") == "home"
 			_, err := ps.RemoveSusPeer(client, nodeId)
 			if err != nil {
-				redirectWithError(w, r, "/peer?id="+nodeId+"&", err)
+				if fromHome {
+					redirectWithError(w, r, "/?showall&", err)
+				} else {
+					redirectWithError(w, r, "/peer?id="+nodeId+"&", err)
+				}
+				return
+			}
+			if fromHome {
+				http.Redirect(w, r, "/?showall", http.StatusSeeOther)
 				return
 			}
 			// Redirect to peer page
