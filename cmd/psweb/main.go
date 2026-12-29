@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"embed"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"math"
@@ -34,7 +35,7 @@ import (
 
 const (
 	// App VERSION tag
-	VERSION = "v7.0.2"
+	VERSION = "v7.0.3"
 	// Unusable BTC balance
 	ANCHOR_RESERVE = 25_000
 	// assume creatediscountct=1 for mainnet in elements.conf
@@ -769,6 +770,7 @@ func convertPeersToHTMLTable(
 
 // converts a list of non-PS peers into an HTML table to display
 func convertOtherPeersToHTMLTable(peers []*peerswaprpc.PeerSwapPeer,
+	suspiciousPeers []string,
 	outboundFeeRates map[uint64]int64,
 	inboundFeeRates map[uint64]int64,
 	showAll bool) string {
@@ -928,6 +930,12 @@ func convertOtherPeersToHTMLTable(peers []*peerswaprpc.PeerSwapPeer,
 		peerTable := "<table style=\"table-layout:fixed; width: 100%\">"
 		peerTable += "<tr style=\"border: 1px dotted;\">"
 		peerTable += "<td class=\"truncate\" id=\"scramble\" style=\"padding: 0px; padding-left: 1px; float: left; text-align: left; width: 70%;\">"
+
+		// PeerSwap ignores the polls of a suspicious peer, so a peer that
+		// runs PeerSwap shows up here. Clicking the icon removes the mark.
+		if stringIsInSlice(peer.NodeId, suspiciousPeers) {
+			peerTable += suspiciousPeerButton(peer.NodeId)
+		}
 
 		// alias is a link to open peer details page
 		peerTable += "<a href=\"/peer?id=" + peer.NodeId + "\">"
@@ -1342,6 +1350,11 @@ func getNodeAlias(key string) string {
 		// return first 20 chars of key
 		return key[:20]
 	}
+
+	// An alias is 32 bytes chosen by the remote node and psweb renders it with
+	// text/template, which does not escape. Escape here, before the cache, so
+	// every render site and every cached value is safe.
+	alias = html.EscapeString(alias)
 
 	// save to cache if alias was found
 	aliasCache.Write(key, alias)
@@ -1760,6 +1773,18 @@ func NewMuteLogger() *log.Logger {
 }
 
 // html snippet to display and update fee PPM
+// suspiciousPeerButton returns an icon that removes the suspicious mark of
+// a peer after the user confirms it, then reloads the home page.
+func suspiciousPeerButton(peerNodeId string) string {
+	t := `<form action="/submit" method="post" style="display: inline;" onsubmit="return confirm('Remove the suspicious mark of this peer? PeerSwap will then exchange polls and accept swaps with it again.');">`
+	t += `<input type="hidden" name="action" value="unsuspectPeer">`
+	t += `<input type="hidden" name="nodeId" value="` + peerNodeId + `">`
+	t += `<input type="hidden" name="from" value="home">`
+	t += `<button type="submit" title="Peer is marked suspicious, so PeerSwap ignores it.&#10;Click to remove the mark." style="background: none; border: none; padding: 0px; cursor: pointer; font: inherit;">🕵&nbsp</button>`
+	t += `</form>`
+	return t
+}
+
 func feeInputField(peerNodeId string, channelId uint64, direction string, feePerMil int64, backgroundColor string, fontColor string, showAll bool) string {
 
 	channelIdStr := strconv.FormatUint(channelId, 10)

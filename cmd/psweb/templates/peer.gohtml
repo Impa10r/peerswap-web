@@ -754,6 +754,14 @@ Remote: {{fmt .RemoteBalance}}" style="padding: 0px; text-align: center">{{.Loca
                 </center>
               </div>
             </div>
+          {{else if .Suspicious}}
+            <center>
+              <p title="PeerSwap ignores a suspicious peer, so it does not show as a PeerSwap peer.&#10;Click to remove the peer from Suspicious List" style="margin-bottom:0.5em; cursor: pointer; white-space: nowrap" onclick="submitForm('unsuspectPeer')">🕵 This peer is suspicious</p>
+              <form id="unsuspectPeer" action="/submit" method="post">
+                <input type="hidden" name="action" value="unsuspectPeer">
+                <input type="hidden" name="nodeId" value="{{.Peer.NodeId}}">
+              </form>
+            </center>
           {{end}}
         </div>
       </div>

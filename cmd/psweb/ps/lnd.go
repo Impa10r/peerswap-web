@@ -4,8 +4,12 @@ package ps
 
 import (
 	"context"
-
+	"errors"
+	"io/fs"
 	"log"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"peerswap-web/cmd/psweb/config"
 
@@ -13,6 +17,37 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
+
+// authTokenFileName is the file in the data dir of peerswapd that holds the
+// token which peerswapd v7.1.0 and later require on every call.
+const authTokenFileName = "auth.token"
+
+// tokenCredentials sends the token of peerswapd with every call.
+type tokenCredentials string
+
+func (t tokenCredentials) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {
+	return map[string]string{"authorization": "Bearer " + string(t)}, nil
+}
+
+// RequireTransportSecurity returns false as peerswapd does not support TLS.
+func (tokenCredentials) RequireTransportSecurity() bool { return false }
+
+// readAuthToken returns the token of peerswapd, or an empty string if
+// peerswapd has not created one, as versions before v7.1.0 do not.
+func readAuthToken() (string, error) {
+	path := os.Getenv("PEERSWAP_TOKENFILE")
+	if path == "" {
+		path = filepath.Join(config.Config.DataDir, authTokenFileName)
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(data)), nil
+}
 
 func GetClient(rpcServer string) (peerswaprpc.PeerSwapClient, func(), error) {
 	conn, err := getClientConn(rpcServer)
@@ -32,6 +67,16 @@ func getClientConn(address string) (*grpc.ClientConn, error) {
 	opts := []grpc.DialOption{
 		grpc.WithDefaultCallOptions(maxMsgRecvSize),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	}
+
+	// Read the token for every connection, as peerswapd creates it on its
+	// first start, which may be after psweb started.
+	token, err := readAuthToken()
+	if err != nil {
+		return nil, err
+	}
+	if token != "" {
+		opts = append(opts, grpc.WithPerRPCCredentials(tokenCredentials(token)))
 	}
 
 	conn, err := grpc.Dial(address, opts...)
