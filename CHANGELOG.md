@@ -2,6 +2,8 @@
 
 ## 7.0.3
 
+- Pin PeerSwap v7.0.3 in docker image
+- Escape node aliases and peer-supplied swap text (XSS fix)
 - Add white border around QR in dark mode
 - Bump Go to 1.27.4 and dependencies (vulnerability fixes)
 
