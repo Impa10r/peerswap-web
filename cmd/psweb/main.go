@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"embed"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"math"
@@ -1342,6 +1343,11 @@ func getNodeAlias(key string) string {
 		// return first 20 chars of key
 		return key[:20]
 	}
+
+	// An alias is 32 bytes chosen by the remote node and psweb renders it with
+	// text/template, which does not escape. Escape here, before the cache, so
+	// every render site and every cached value is safe.
+	alias = html.EscapeString(alias)
 
 	// save to cache if alias was found
 	aliasCache.Write(key, alias)
