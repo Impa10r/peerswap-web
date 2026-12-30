@@ -1,5 +1,9 @@
 # Versions
 
+## 7.0.4
+
+- Bump dependencies (Dependabot alerts, golang.org/x/net IDNA fix)
+
 ## 7.0.3
 
 - Pin PeerSwap v7.0.3 in docker image
