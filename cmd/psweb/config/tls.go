@@ -140,6 +140,37 @@ func loadCA() (*x509.Certificate, *rsa.PrivateKey, error) {
 	return caCert, caKey, nil
 }
 
+// caIsLegacy reports whether CA.crt was made by an older version: without
+// a common name, which browsers show as "unnamed", or without the CA basic
+// constraint and certificate signing usage that browsers expect
+func caIsLegacy() bool {
+	caCert, _, err := loadCA()
+	if err != nil {
+		return false
+	}
+	return caCert.Subject.CommonName == "" ||
+		!caCert.BasicConstraintsValid || !caCert.IsCA ||
+		caCert.KeyUsage&x509.KeyUsageCertSign == 0
+}
+
+// retireLegacyCA renames an old-format CA.crt and CA.key to *.legacy, with
+// the server certificate it signed, so that EnsureCertificates creates new
+// ones. Only call it when no device can rely on the CA yet.
+func retireLegacyCA() {
+	if !caIsLegacy() {
+		return
+	}
+	for _, path := range []string{caCertPath(), caKeyPath()} {
+		if err := os.Rename(path, path+".legacy"); err != nil {
+			log.Println("Cannot retire old CA:", err)
+			return
+		}
+	}
+	os.Remove(serverCertPath())
+	os.Remove(serverKeyPath())
+	log.Println("Retired an old-format CA to CA.crt.legacy, a new one will be created")
+}
+
 // CAFingerprint returns the SHA-256 fingerprint of CA.crt as colon separated hex
 func CAFingerprint() string {
 	data, err := os.ReadFile(caCertPath())

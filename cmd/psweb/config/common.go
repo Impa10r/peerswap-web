@@ -193,6 +193,19 @@ func HTTPSPossible() bool {
 // their authentication (client certificate or password). Returns the
 // generated password, or "" when none was generated.
 func ApplyHTTPSDefault() string {
+	// a password still to be shown but missing (cleared by hand to see the
+	// page again): without it HTTPS would fall back to client certificates
+	if Config.SecureConnection && Config.ShowGeneratedPassword && Config.Password == "" {
+		password, err := GeneratePassword(12)
+		if err != nil {
+			log.Println("Cannot generate password:", err)
+			return ""
+		}
+		Config.Password = password
+		Save()
+		return password
+	}
+
 	if Config.HTTPSDefaultApplied || !HTTPSPossible() {
 		return ""
 	}
@@ -203,6 +216,10 @@ func ApplyHTTPSDefault() string {
 		// HTTPS shares the HTTP port. Installs that already used HTTPS keep
 		// their separate port, which their bookmarks point to.
 		Config.SecurePort = Config.ListenPort
+		// HTTPS was not in use, so no device relies on an existing CA yet:
+		// replace one from an older version, which browsers show unnamed
+		// and may not accept as an authority
+		retireLegacyCA()
 		if Config.Password == "" {
 			password, err := GeneratePassword(12)
 			if err != nil {
