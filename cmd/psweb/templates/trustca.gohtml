@@ -58,8 +58,9 @@
         <div class="ca-cmd"><pre>sudo cp ~/Downloads/{{.CADownloadName}} /usr/local/share/ca-certificates/
 sudo update-ca-certificates</pre></div>
       </li>
-      <li>Chrome and Chromium keep their own store. Import it there with <b>certutil</b> from the <b>libnss3-tools</b> package:
-        <div class="ca-cmd"><pre>certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "PeerSwap Web UI" -i ~/Downloads/{{.CADownloadName}}</pre></div>
+      <li>Chrome and Chromium keep their own store. Import it there with <b>certutil</b> from the <b>libnss3-tools</b> package (Debian, Ubuntu):
+        <div class="ca-cmd"><pre>sudo apt install libnss3-tools
+certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "PeerSwap Web UI" -i ~/Downloads/{{.CADownloadName}}</pre></div>
         or in Chrome: <b>Settings</b>, <b>Privacy and security</b>, <b>Security</b>, <b>Manage certificates</b>, <b>Authorities</b>, <b>Import</b>.
       </li>
       <li>For Firefox, follow the Firefox tab. Then restart your browser.</li>
