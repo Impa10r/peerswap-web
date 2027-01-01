@@ -20,7 +20,7 @@ COPY . .
 
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    git clone --filter=blob:none https://github.com/ElementsProject/peerswap.git /peerswap && \
+    git clone --filter=blob:none https://github.com/Impa10r/peerswap.git /peerswap && \
     cd /peerswap && \
     git checkout $COMMIT && \
     cd /app && \

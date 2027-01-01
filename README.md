@@ -44,7 +44,7 @@ Please note that configuration files of the Docker version are not compatible wi
 
 Install golang from https://go.dev/doc/install
 
-Install and configure PeerSwap. Please consult [these instructions for LND](https://github.com/ElementsProject/peerswap/blob/master/docs/setup_lnd.md) and [these for CLN](https://github.com/ElementsProject/peerswap/blob/master/docs/setup_cln.md).
+Install and configure PeerSwap. Please consult [these instructions for LND](https://github.com/Impa10r/peerswap/blob/master/docs/setup_lnd.md) and [these for CLN](https://github.com/Impa10r/peerswap/blob/master/docs/setup_cln.md).
 
 Clone the repository and build PeerSwap Web UI:
 
