@@ -1,6 +1,9 @@
 package config
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"log"
 	"os"
@@ -270,4 +273,24 @@ func GetHostname() string {
 	}
 
 	return hostname
+}
+
+// SessionKey returns the key that signs login cookies. It is kept in
+// session.key, so logins survive restarts, and mixed with the password, so
+// changing the password logs every browser out.
+func SessionKey() ([]byte, error) {
+	path := filepath.Join(Config.DataDir, "session.key")
+	secret, err := os.ReadFile(path)
+	if err != nil || len(secret) < 32 {
+		secret = make([]byte, 32)
+		if _, err := rand.Read(secret); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(path, secret, 0600); err != nil {
+			return nil, err
+		}
+	}
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(Config.Password))
+	return mac.Sum(nil), nil
 }

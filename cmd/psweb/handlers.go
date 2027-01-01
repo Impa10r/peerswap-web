@@ -1879,7 +1879,7 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 
 // logIn keeps the browser authenticated for 7 days with a session cookie
 func logIn(w http.ResponseWriter, r *http.Request) {
-	session, _ := store.Get(r, "session")
+	session, _ := store.Get(r, sessionName())
 	session.Options = &sessions.Options{
 		Path:     "/",
 		MaxAge:   604800, // 7 days
@@ -1939,7 +1939,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func logoutHandler(w http.ResponseWriter, r *http.Request) {
-	session, _ := store.Get(r, "session")
+	session, _ := store.Get(r, sessionName())
 	session.Values["authenticated"] = false
 	session.Options.MaxAge = -1 // MaxAge < 0 means delete the cookie immediately.
 	session.Save(r, w)

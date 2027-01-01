@@ -107,12 +107,11 @@ func start() {
 	}
 
 	if config.Config.SecureConnection && config.Config.Password != "" {
-		// generate unique cookie
-		cookie, err := config.GeneratePassword(10)
+		key, err := config.SessionKey()
 		if err != nil {
-			log.Panicln("Cannot generate cookie store")
+			log.Panicln("Cannot create the session key:", err)
 		}
-		store = sessions.NewCookieStore([]byte(cookie))
+		store = sessions.NewCookieStore(key)
 	}
 
 	if config.Config.Chain != "mainnet" {

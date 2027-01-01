@@ -6,6 +6,7 @@
 - Plain HTTP shows a page to download and trust the Root CA, with steps for each device, then continues over HTTPS
 - Remove the HTTPS option and client certificate (mTLS) login: installs that used client certificates get a generated password
 - Renew the server certificate automatically, accepted by Apple devices and Firefox, and add missing addresses from the Config page without a restart
+- Keep logins across restarts, and separate for LND and CLN instances on the same machine
 - Bump dependencies (Dependabot alerts, golang.org/x/net IDNA fix)
 
 ## 7.0.3

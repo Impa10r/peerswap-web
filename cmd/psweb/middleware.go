@@ -69,8 +69,15 @@ func isExemptPath(cleanPath string) bool {
 	return false
 }
 
+// sessionName names the login cookie after the port: browsers share cookies
+// between ports of a host, so two instances on one machine (LND and CLN)
+// would overwrite each other's logins
+func sessionName() string {
+	return "psweb_session_" + config.Config.SecurePort
+}
+
 func isAuthenticated(r *http.Request) bool {
-	session, _ := store.Get(r, "session")
+	session, _ := store.Get(r, sessionName())
 	auth, ok := session.Values["authenticated"].(bool)
 	return ok && auth
 }
