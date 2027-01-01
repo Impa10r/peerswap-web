@@ -212,3 +212,5 @@ require (
 	pgregory.net/rapid v1.2.0 // indirect
 	sigs.k8s.io/yaml v1.4.0 // indirect
 )
+
+replace github.com/elementsproject/peerswap => github.com/Impa10r/peerswap v0.2.98-0.20270101231659-d7645f24acf5
