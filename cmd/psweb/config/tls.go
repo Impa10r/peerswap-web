@@ -18,8 +18,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"software.sslmate.com/src/go-pkcs12"
 )
 
 const (
@@ -442,61 +440,6 @@ func AddServerAddress(host string) bool {
 	}
 	Config.ServerIPs = strings.TrimSpace(Config.ServerIPs + " " + host)
 	return true
-}
-
-func GenerateClientCertificate(password string) error {
-	caCert, caKey, err := loadCA()
-	if err != nil {
-		return err
-	}
-
-	// Generate RSA private key
-	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		return err
-	}
-
-	serialNumber, err := randomSerial()
-	if err != nil {
-		return err
-	}
-
-	certTemplate := x509.Certificate{
-		SerialNumber: serialNumber,
-		Subject: pkix.Name{
-			CommonName:   "PSWeb Client",
-			Organization: []string{"PSWeb Client"},
-		},
-		NotBefore: time.Now().Add(-time.Hour),
-		NotAfter:  time.Now().AddDate(10, 0, 0), // Valid for 10 years
-
-		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-		BasicConstraintsValid: true,
-	}
-
-	// Create client certificate
-	clientCertBytes, err := x509.CreateCertificate(rand.Reader, &certTemplate, caCert, &privateKey.PublicKey, caKey)
-	if err != nil {
-		return err
-	}
-
-	// Export the certificate and key to PKCS#12
-	p12Data, err := pkcs12.Modern.Encode(privateKey, &x509.Certificate{
-		Raw: clientCertBytes,
-	}, []*x509.Certificate{caCert}, password)
-	if err != nil {
-		return err
-	}
-
-	err = os.WriteFile(filepath.Join(Config.DataDir, "client.p12"), p12Data, 0600)
-	if err != nil {
-		return err
-	}
-
-	log.Println("Generated new client.p12")
-
-	return nil
 }
 
 const charset = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"

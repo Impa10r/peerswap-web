@@ -27,7 +27,6 @@ require (
 	golang.org/x/text v0.44.0
 	google.golang.org/grpc v1.85.0
 	gopkg.in/macaroon.v2 v2.1.0
-	software.sslmate.com/src/go-pkcs12 v0.7.4
 )
 
 require (

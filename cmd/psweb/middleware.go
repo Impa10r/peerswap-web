@@ -24,23 +24,18 @@ func authMiddleware(next http.Handler) http.Handler {
 
 		if config.Config.SecureConnection {
 			if r.TLS != nil {
-				// Check client certificate
-				if len(r.TLS.PeerCertificates) == 0 {
-					if config.Config.Password != "" {
-						if !isAuthenticated(r) {
-							if !isExemptPath(cleanPath) {
-								if config.Config.ShowGeneratedPassword {
-									http.Redirect(w, r, "/savepassword", http.StatusFound)
-									return
-								}
-								http.Redirect(w, r, "/login", http.StatusFound)
-								return
-							}
-						}
-					} else {
-						http.Error(w, "Client certificate not provided", http.StatusForbidden)
+				if config.Config.Password == "" {
+					// set on start, so only if generating it failed
+					http.Error(w, "No login password is set, see psweb.log", http.StatusForbidden)
+					return
+				}
+				if !isAuthenticated(r) && !isExemptPath(cleanPath) {
+					if config.Config.ShowGeneratedPassword {
+						http.Redirect(w, r, "/savepassword", http.StatusFound)
 						return
 					}
+					http.Redirect(w, r, "/login", http.StatusFound)
+					return
 				}
 			} else {
 				http.Error(w, "Requires TLS connection", http.StatusForbidden)

@@ -1877,62 +1877,6 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 	executeTemplate(w, "config", data)
 }
 
-func caHandler(w http.ResponseWriter, r *http.Request) {
-	//check for error message to display
-	errorMessage := ""
-	keys, ok := r.URL.Query()["err"]
-	if ok && len(keys[0]) > 0 {
-		errorMessage = keys[0]
-	}
-
-	password, err := config.GeneratePassword(10)
-	if err != nil {
-		log.Println("GeneratePassword:", err)
-		redirectWithError(w, r, "/config?", err)
-		return
-	}
-
-	type Page struct {
-		Authenticated  bool
-		ErrorMessage   string
-		PopUpMessage   string
-		MempoolFeeRate float64
-		ColorScheme    string
-		Config         config.Configuration
-		Password       string
-		Fingerprint    string
-		CADownloadName string
-	}
-
-	if err := config.EnsureCertificates(); err != nil {
-		log.Println("Error generating certificates:", err)
-		redirectWithError(w, r, "/config?", err)
-		return
-	}
-
-	data := Page{
-		Authenticated:  config.Config.SecureConnection && config.Config.Password != "",
-		ErrorMessage:   errorMessage,
-		PopUpMessage:   "",
-		MempoolFeeRate: mempoolFeeRate,
-		ColorScheme:    config.Config.ColorScheme,
-		Config:         config.Config,
-		Password:       password,
-		Fingerprint:    config.CAFingerprint(),
-		CADownloadName: caDownloadName,
-	}
-
-	err = config.GenerateClientCertificate(password)
-	if err != nil {
-		log.Println("Error generating client.p12:", err)
-		redirectWithError(w, r, "/config?", err)
-		return
-	}
-
-	// executing template named "ca"
-	executeTemplate(w, "ca", data)
-}
-
 // logIn keeps the browser authenticated for 7 days with a session cookie
 func logIn(w http.ResponseWriter, r *http.Request) {
 	session, _ := store.Get(r, "session")
@@ -2612,20 +2556,6 @@ func submitHandler(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, nextPage+"msg="+msg, http.StatusSeeOther)
 			return
 
-		case "enableHTTPS":
-			if err := config.GenerateServerCertificate(); err == nil {
-				// opt-in for a single password auth
-				password := ""
-				if r.FormValue("enablePassword") == "on" {
-					password = r.FormValue("password")
-				}
-				// restart with HTTPS listener
-				showRestartScreen(w, r, true, password, true)
-			} else {
-				redirectWithError(w, r, "/ca?", err)
-			}
-			return
-
 		case "keySend":
 			dest := r.FormValue("nodeId")
 			message := r.FormValue("keysendMessage")
@@ -3039,7 +2969,7 @@ func saveConfigHandler(w http.ResponseWriter, r *http.Request) {
 				// show progress bar and log
 				go http.Redirect(w, r, "/loading", http.StatusSeeOther)
 			} else {
-				showRestartScreen(w, r, config.Config.SecureConnection, config.Config.Password, false)
+				showRestartScreen(w, r, false)
 			}
 			ps.Stop()
 

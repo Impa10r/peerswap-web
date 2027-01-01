@@ -193,15 +193,17 @@ func HTTPSPossible() bool {
 // their authentication (client certificate or password). Returns the
 // generated password, or "" when none was generated.
 func ApplyHTTPSDefault() string {
-	// a password still to be shown but missing (cleared by hand to see the
-	// page again): without it HTTPS would fall back to client certificates
-	if Config.SecureConnection && Config.ShowGeneratedPassword && Config.Password == "" {
+	// HTTPS without a password: an install that used client certificates,
+	// which are no longer supported, or a password cleared by hand
+	if Config.SecureConnection && Config.Password == "" && HTTPSPossible() {
 		password, err := GeneratePassword(12)
 		if err != nil {
 			log.Println("Cannot generate password:", err)
 			return ""
 		}
 		Config.Password = password
+		Config.ShowGeneratedPassword = true
+		Config.HTTPSDefaultApplied = true
 		Save()
 		return password
 	}

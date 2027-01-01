@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/tls"
-	"crypto/x509"
 	"embed"
 	"fmt"
 	"html"
@@ -179,7 +178,6 @@ func start() {
 	r.HandleFunc("/bitcoin", bitcoinHandler)
 	r.HandleFunc("/pegin", peginHandler)
 	r.HandleFunc("/bumpfee", bumpfeeHandler)
-	r.HandleFunc("/ca", caHandler)
 	r.HandleFunc("/premiums", globalPremiumsHandler)
 	r.HandleFunc("/login", loginHandler)
 	r.HandleFunc("/savepassword", savePasswordHandler)
@@ -274,14 +272,6 @@ func newHTTPSServer(handler http.Handler) *http.Server {
 		log.Fatalf("Failed to load server certificate: %v", err)
 	}
 
-	// Load CA certificate
-	caCert, err := os.ReadFile(config.CACertPath())
-	if err != nil {
-		log.Fatalf("Failed to load CA certificate: %v", err)
-	}
-	caCertPool := x509.NewCertPool()
-	caCertPool.AppendCertsFromPEM(caCert)
-
 	// Configure TLS settings
 	tlsConfig := &tls.Config{
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
@@ -289,18 +279,9 @@ func newHTTPSServer(handler http.Handler) *http.Server {
 			defer serverCertMu.RUnlock()
 			return serverCert, nil
 		},
-		ClientCAs: caCertPool,
-		// A client certificate is verified when given, and authMiddleware
-		// rejects requests without one unless password auth is enabled.
-		// Requiring it in the handshake would also fail the CA trust check
-		// that the HTTP page runs before the certificate is installed.
-		ClientAuth: tls.VerifyClientCertIfGiven,
+		// authentication is by password, never by client certificate
+		ClientAuth: tls.NoClientCert,
 		MinVersion: tls.VersionTLS12, // Force TLS 1.2 or higher
-	}
-
-	// Do not ask for a client certificate if Password auth enabled
-	if config.Config.Password != "" {
-		tlsConfig.ClientAuth = tls.NoClientCert
 	}
 
 	return &http.Server{
@@ -1746,10 +1727,13 @@ func onchainTxFee(asset, txId string) (int64, bool) {
 	return fee, save
 }
 
-func showRestartScreen(w http.ResponseWriter, r *http.Request, enableHTTPS bool, password string, exit bool) {
+func showRestartScreen(w http.ResponseWriter, r *http.Request, exit bool) {
 	w.Header().Set("Content-Type", "text/html")
 	host := strings.Split(r.Host, ":")[0]
 	url := fmt.Sprintf("http://%s:%s", host, config.Config.ListenPort)
+	if r.TLS != nil {
+		url = fmt.Sprintf("https://%s:%s", host, config.Config.SecurePort)
+	}
 
 	html := fmt.Sprintf(`
 		<!DOCTYPE html>
@@ -1781,14 +1765,6 @@ func showRestartScreen(w http.ResponseWriter, r *http.Request, enableHTTPS bool,
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprint(w, html)
 
-	if !enableHTTPS && config.Config.Password != "" {
-		// delete cookie
-		session, _ := store.Get(r, "session")
-		session.Values["authenticated"] = false
-		session.Options.MaxAge = -1 // MaxAge < 0 means delete the cookie immediately.
-		session.Save(r, w)
-	}
-
 	// Flush the response writer to ensure the message is sent before shutdown
 	if flusher, ok := w.(http.Flusher); ok {
 		flusher.Flush()
@@ -1797,9 +1773,6 @@ func showRestartScreen(w http.ResponseWriter, r *http.Request, enableHTTPS bool,
 	// Delay to ensure the message is displayed
 	time.Sleep(1 * time.Second)
 
-	config.Config.Password = password
-	config.Config.SecureConnection = enableHTTPS
-	config.Save()
 	if exit {
 		log.Println("Restart requested, stopping PSWeb.")
 		// assume systemd will restart it
