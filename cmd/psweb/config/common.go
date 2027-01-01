@@ -188,14 +188,35 @@ func HTTPSPossible() bool {
 	return os.Getenv("NO_HTTPS") == ""
 }
 
-// ApplyHTTPSDefault turns HTTPS on once for every install, new or upgraded,
-// with a generated login password. Installs that already use HTTPS keep
-// their authentication (client certificate or password). Returns the
-// generated password, or "" when none was generated.
+// ApplyHTTPSDefault keeps HTTPS on, with a login password, wherever it is
+// possible (not NO_HTTPS). It switches on new and upgraded installs, and
+// those that turned it off on the Config page before the option was
+// removed. Installs that already use HTTPS keep their port and password.
+// Returns the generated password, or "" when none was generated.
 func ApplyHTTPSDefault() string {
-	// HTTPS without a password: an install that used client certificates,
-	// which are no longer supported, or a password cleared by hand
-	if Config.SecureConnection && Config.Password == "" && HTTPSPossible() {
+	if !HTTPSPossible() {
+		return ""
+	}
+	if Config.SecureConnection && Config.Password != "" && Config.HTTPSDefaultApplied {
+		return ""
+	}
+
+	if !Config.SecureConnection {
+		// HTTPS shares the HTTP port. Installs that already used HTTPS keep
+		// their separate port, which their bookmarks point to.
+		Config.SecurePort = Config.ListenPort
+		if !Config.HTTPSDefaultApplied {
+			// HTTPS was never in use, so no device relies on an existing
+			// CA yet: replace one from an older version, which browsers
+			// show unnamed and may not accept as an authority
+			retireLegacyCA()
+		}
+	}
+
+	// no password: HTTPS was off, the install used client certificates,
+	// which are no longer supported, or it was cleared by hand
+	generated := ""
+	if Config.Password == "" {
 		password, err := GeneratePassword(12)
 		if err != nil {
 			log.Println("Cannot generate password:", err)
@@ -203,38 +224,10 @@ func ApplyHTTPSDefault() string {
 		}
 		Config.Password = password
 		Config.ShowGeneratedPassword = true
-		Config.HTTPSDefaultApplied = true
-		Save()
-		return password
+		generated = password
 	}
 
-	if Config.HTTPSDefaultApplied || !HTTPSPossible() {
-		return ""
-	}
-
-	generated := ""
-	if !Config.SecureConnection {
-		Config.SecureConnection = true
-		// HTTPS shares the HTTP port. Installs that already used HTTPS keep
-		// their separate port, which their bookmarks point to.
-		Config.SecurePort = Config.ListenPort
-		// HTTPS was not in use, so no device relies on an existing CA yet:
-		// replace one from an older version, which browsers show unnamed
-		// and may not accept as an authority
-		retireLegacyCA()
-		if Config.Password == "" {
-			password, err := GeneratePassword(12)
-			if err != nil {
-				log.Println("Cannot generate password, HTTPS stays off:", err)
-				Config.SecureConnection = false
-				return ""
-			}
-			Config.Password = password
-			Config.ShowGeneratedPassword = true
-			generated = password
-		}
-	}
-
+	Config.SecureConnection = true
 	Config.HTTPSDefaultApplied = true
 	Save()
 	return generated
