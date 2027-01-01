@@ -45,6 +45,7 @@ func main() {
 		}
 		config.Config.SecureConnection = true
 		config.Config.Password = *password
+		config.Config.ShowGeneratedPassword = false
 		config.Save()
 	}
 

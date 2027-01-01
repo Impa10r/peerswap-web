@@ -1938,20 +1938,30 @@ func caHandler(w http.ResponseWriter, r *http.Request) {
 	executeTemplate(w, "ca", data)
 }
 
+// logIn keeps the browser authenticated for 7 days with a session cookie
+func logIn(w http.ResponseWriter, r *http.Request) {
+	session, _ := store.Get(r, "session")
+	session.Options = &sessions.Options{
+		Path:     "/",
+		MaxAge:   604800, // 7 days
+		HttpOnly: true,
+		Secure:   config.Config.SecureConnection,
+		SameSite: http.SameSiteLaxMode,
+	}
+	session.Values["authenticated"] = true
+	session.Save(r, w)
+}
+
 func loginHandler(w http.ResponseWriter, r *http.Request) {
+	// nobody knows a generated password before it has been shown
+	if config.Config.ShowGeneratedPassword && r.Method != http.MethodPost {
+		http.Redirect(w, r, "/savepassword", http.StatusFound)
+		return
+	}
 	if r.Method == http.MethodPost {
 		r.ParseForm()
 		if r.FormValue("password") == config.Config.Password {
-			session, _ := store.Get(r, "session")
-			session.Options = &sessions.Options{
-				Path:     "/",
-				MaxAge:   604800, // 7 days
-				HttpOnly: true,
-				Secure:   config.Config.SecureConnection,
-				SameSite: http.SameSiteLaxMode,
-			}
-			session.Values["authenticated"] = true
-			session.Save(r, w)
+			logIn(w, r)
 			http.Redirect(w, r, "/", http.StatusFound)
 		} else {
 			// delay brute force

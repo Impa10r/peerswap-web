@@ -97,8 +97,7 @@ var (
 func start() {
 
 	if password := config.ApplyHTTPSDefault(); password != "" {
-		log.Println("HTTPS enabled with a generated login password:", password)
-		log.Println("The password is also stored as Password in", filepath.Join(config.Config.DataDir, "pswebconfig.json"))
+		log.Println("HTTPS enabled with a generated login password. PSWeb shows it once on the first visit over HTTPS, and it is stored as Password in", filepath.Join(config.Config.DataDir, "pswebconfig.json"))
 	}
 
 	if config.Config.SecureConnection {
@@ -183,6 +182,7 @@ func start() {
 	r.HandleFunc("/ca", caHandler)
 	r.HandleFunc("/premiums", globalPremiumsHandler)
 	r.HandleFunc("/login", loginHandler)
+	r.HandleFunc("/savepassword", savePasswordHandler)
 	r.HandleFunc("/logout", logoutHandler)
 	r.HandleFunc("/downloadca", downloadCaHandler)
 	r.HandleFunc("/af", afHandler)

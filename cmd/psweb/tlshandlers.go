@@ -89,6 +89,7 @@ func trustCaHandler(w http.ResponseWriter, r *http.Request) {
 		CheckJS        string
 		CADownloadName string
 		PasswordAuth   bool
+		ShowPassword   bool
 	}
 
 	data := Page{
@@ -101,6 +102,7 @@ func trustCaHandler(w http.ResponseWriter, r *http.Request) {
 		CheckJS:        jsString(checkURL),
 		CADownloadName: caDownloadName,
 		PasswordAuth:   config.Config.Password != "",
+		ShowPassword:   config.Config.ShowGeneratedPassword,
 	}
 
 	w.Header().Set("Cache-Control", "no-store")
@@ -143,4 +145,59 @@ func hostNotCovered(r *http.Request) string {
 		return ""
 	}
 	return host
+}
+
+// savePasswordHandler shows a generated login password once, over HTTPS,
+// and logs the browser in when the user confirms saving it. Until then the
+// UI had no password at all, so the first visitor seeing it gains nothing
+// they did not have before.
+func savePasswordHandler(w http.ResponseWriter, r *http.Request) {
+	if !config.Config.ShowGeneratedPassword || config.Config.Password == "" || r.TLS == nil {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
+
+	if r.Method == http.MethodPost {
+		r.ParseForm()
+		if r.FormValue("saved") != "on" {
+			http.Redirect(w, r, "/savepassword?err=Please+confirm+that+you+have+saved+the+password", http.StatusSeeOther)
+			return
+		}
+		config.Config.ShowGeneratedPassword = false
+		if err := config.Save(); err != nil {
+			log.Println("Cannot save config:", err)
+		}
+		log.Println("Generated login password confirmed as saved")
+		logIn(w, r)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+
+	errorMessage := ""
+	if msg := r.URL.Query().Get("err"); msg == "Please confirm that you have saved the password" {
+		errorMessage = msg
+	}
+
+	type Page struct {
+		Authenticated  bool
+		ErrorMessage   string
+		PopUpMessage   string
+		MempoolFeeRate float64
+		ColorScheme    string
+		Config         config.Configuration
+		Password       string
+		PasswordJS     string
+	}
+
+	data := Page{
+		ErrorMessage:   errorMessage,
+		MempoolFeeRate: mempoolFeeRate,
+		ColorScheme:    config.Config.ColorScheme,
+		Config:         config.Config,
+		Password:       html.EscapeString(config.Config.Password),
+		PasswordJS:     jsString(config.Config.Password),
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	executeTemplate(w, "savepassword", data)
 }

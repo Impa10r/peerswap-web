@@ -29,6 +29,10 @@ func authMiddleware(next http.Handler) http.Handler {
 					if config.Config.Password != "" {
 						if !isAuthenticated(r) {
 							if !isExemptPath(cleanPath) {
+								if config.Config.ShowGeneratedPassword {
+									http.Redirect(w, r, "/savepassword", http.StatusFound)
+									return
+								}
 								http.Redirect(w, r, "/login", http.StatusFound)
 								return
 							}
@@ -61,7 +65,7 @@ func authMiddleware(next http.Handler) http.Handler {
 // isExemptPath reports whether the cleaned request path is allowed
 // without authentication (the login page itself and static assets).
 func isExemptPath(cleanPath string) bool {
-	if cleanPath == "/login" {
+	if cleanPath == "/login" || cleanPath == "/savepassword" {
 		return true
 	}
 	if cleanPath == "/static" || strings.HasPrefix(cleanPath, "/static/") {

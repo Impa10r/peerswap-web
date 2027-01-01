@@ -56,6 +56,9 @@ type Configuration struct {
 	// set once HTTPS has been turned on by default, so that a later choice
 	// to disable it is respected
 	HTTPSDefaultApplied bool
+	// a generated Password the UI shows once, until the user confirms
+	// saving it
+	ShowGeneratedPassword bool
 }
 
 var Config Configuration
@@ -208,6 +211,7 @@ func ApplyHTTPSDefault() string {
 				return ""
 			}
 			Config.Password = password
+			Config.ShowGeneratedPassword = true
 			generated = password
 		}
 	}

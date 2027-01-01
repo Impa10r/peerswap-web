@@ -152,7 +152,7 @@ sudo update-ca-certificates</pre>
                 <p><b>Open PeerSwap Web UI over HTTPS</b></p>
                 {{if not .HostCovered}}
                   <div class="notification is-warning" style="margin: 0.5em 0;">
-                    The certificate does not include <b>{{.Host}}</b> yet, so your browser will warn once even after you trust the CA. Continue past the warning{{if .PasswordAuth}} and log in{{end}}: PeerSwap Web UI will open the Config page with this address filled in, and saving adds it to the certificate.
+                    The certificate does not include <b>{{.Host}}</b> yet, so your browser will warn once even after you trust the CA. Continue past the warning{{if .ShowPassword}} and save the password{{else if .PasswordAuth}} and log in{{end}}: PeerSwap Web UI will open the Config page with this address filled in, and saving adds it to the certificate.
                   </div>
                 {{end}}
                 <p style="margin: 0.5em 0;">
@@ -160,8 +160,10 @@ sudo update-ca-certificates</pre>
                   <span id="status" style="margin-left: 0.5em;"></span>
                 </p>
                 <p><small><a href="{{.TargetHTML}}">Continue without testing</a> (your browser will show a warning if the CA is not trusted yet)</small></p>
-                {{if .PasswordAuth}}
-                  <p style="margin-top: 0.5em;"><small>Log in with the password that PeerSwap Web UI wrote to psweb.log when it first turned on HTTPS. It is also stored as <b>Password</b> in pswebconfig.json.</small></p>
+                {{if .ShowPassword}}
+                  <p style="margin-top: 0.5em;"><small>Over HTTPS, PeerSwap Web UI will show the login password it generated, once. Have your password manager ready.</small></p>
+                {{else if .PasswordAuth}}
+                  <p style="margin-top: 0.5em;"><small>Log in with your PeerSwap Web UI password. If you lost it, it is stored as <b>Password</b> in pswebconfig.json in the PeerSwap data folder.</small></p>
                 {{end}}
               </div>
             </div>
