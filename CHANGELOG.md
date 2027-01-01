@@ -2,6 +2,9 @@
 
 ## 7.0.4
 
+- Enable HTTPS by default on the same port 1984, with a generated login password written to psweb.log. Installs already using HTTPS keep their settings and port
+- Plain HTTP shows a page to download and trust the Root CA, with steps for each device, then continues over HTTPS
+- Renew the server certificate automatically, accepted by Apple devices and Firefox, and add missing addresses from the Config page without a restart
 - Bump dependencies (Dependabot alerts, golang.org/x/net IDNA fix)
 
 ## 7.0.3
