@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"html"
 	"log"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"peerswap-web/cmd/psweb/config"
 )
@@ -148,7 +150,7 @@ func hostNotCovered(r *http.Request) string {
 }
 
 // savePasswordHandler shows a generated login password once, over HTTPS,
-// and logs the browser in when the user confirms saving it. Until then the
+// and logs the browser in when the user logs in with it. Until then the
 // UI had no password at all, so the first visitor seeing it gains nothing
 // they did not have before.
 func savePasswordHandler(w http.ResponseWriter, r *http.Request) {
@@ -159,22 +161,25 @@ func savePasswordHandler(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method == http.MethodPost {
 		r.ParseForm()
-		if r.FormValue("saved") != "on" {
-			http.Redirect(w, r, "/savepassword?err=Please+confirm+that+you+have+saved+the+password", http.StatusSeeOther)
+		// logging in with it shows it was saved, and lets the browser
+		// offer to remember it
+		if subtle.ConstantTimeCompare([]byte(r.FormValue("password")), []byte(config.Config.Password)) != 1 {
+			time.Sleep(time.Second)
+			http.Redirect(w, r, "/savepassword?err=That+is+not+the+password+shown+above", http.StatusSeeOther)
 			return
 		}
 		config.Config.ShowGeneratedPassword = false
 		if err := config.Save(); err != nil {
 			log.Println("Cannot save config:", err)
 		}
-		log.Println("Generated login password confirmed as saved")
+		log.Println("Logged in with the generated password")
 		logIn(w, r)
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
 
 	errorMessage := ""
-	if msg := r.URL.Query().Get("err"); msg == "Please confirm that you have saved the password" {
+	if msg := r.URL.Query().Get("err"); msg == "That is not the password shown above" {
 		errorMessage = msg
 	}
 

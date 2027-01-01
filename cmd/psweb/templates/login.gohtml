@@ -6,7 +6,8 @@
         <div class="box has-text-left">
           <h4 class="title is-4">Login</h4> 
           <form autocomplete="on" action="/login" method="post">
-            <input autocomplete="true" name="hidden" type="text" style="display:none;">
+            <!-- same user name as the first login, so password managers fill it in -->
+            <input type="text" name="username" value="PeerSwap Web UI" autocomplete="username" readonly hidden>
             <div class="field is-horizontal">
               <div class="field-label is-normal">
                 <label class="label">Password</label>
@@ -14,7 +15,7 @@
               <div class="field-body">
                 <div class="field">
                   <p>
-                    <input class="input is-medium" type="password" name="password" placeholder="PeerSwap Web UI Password" required>
+                    <input class="input is-medium" type="password" name="password" autocomplete="current-password" placeholder="PeerSwap Web UI Password" required autofocus>
                   </p>
                 </div>
               </div>
