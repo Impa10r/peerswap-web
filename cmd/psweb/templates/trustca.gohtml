@@ -68,8 +68,9 @@ certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "PeerSwap Web UI" -i ~/Downloads
   </div>
   <div class="ca-os content" data-os="firefox">
     <ol>
-      <li>Open <b>Settings</b>, <b>Privacy &amp; Security</b>, scroll to <b>Certificates</b> and click <b>View Certificates</b>.</li>
-      <li>On the <b>Authorities</b> tab click <b>Import</b> and pick <b>{{.CADownloadName}}</b>.</li>
+      <li>Open <b>Settings</b>, <b>Privacy &amp; Security</b>, scroll to <b>Certificates</b> and click <b>Manage certificates</b> (<b>View Certificates</b> in older versions).</li>
+      <li>Switch to the <b>Authorities</b> tab first. The window opens on <b>Your Certificates</b>, which refuses this file with "you do not own the corresponding private key".</li>
+      <li>On <b>Authorities</b>, click <b>Import</b> and pick <b>{{.CADownloadName}}</b>.</li>
       <li>Tick <b>Trust this CA to identify websites</b> and click <b>OK</b>.</li>
     </ol>
     <p>On Windows and macOS Firefox also trusts certificates installed in the system, so the Windows or macOS steps are enough.</p>
