@@ -7,6 +7,7 @@
 - Remove the HTTPS option and client certificate (mTLS) login: installs that used client certificates get a generated password
 - Renew the server certificate automatically, accepted by Apple devices and Firefox, and add missing addresses from the Config page without a restart
 - Keep logins across restarts, and separate for LND and CLN instances on the same machine
+- Fix older swap history pages hanging on peers unknown to the node: look up aliases in parallel and remember failed lookups for an hour
 - Bump dependencies (Dependabot alerts, golang.org/x/net IDNA fix)
 
 ## 7.0.3

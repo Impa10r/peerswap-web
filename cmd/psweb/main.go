@@ -58,7 +58,9 @@ type AutoSwapParams struct {
 
 var (
 	aliasCache = safemap.New[string, string]()
-	templates  = template.New("")
+	// when an alias lookup last failed, so pages don't wait on it again
+	aliasMisses = safemap.New[string, time.Time]()
+	templates   = template.New("")
 	//go:embed static/*
 	staticFiles embed.FS
 	//go:embed templates/*.gohtml
@@ -1033,6 +1035,12 @@ func convertSwapsToHTMLTable(swaps []*peerswaprpc.PrettyPrintSwap, nodeId string
 		persist       = false // new tx costs to persist
 	)
 
+	peerKeys := make([]string, 0, len(swaps))
+	for _, swap := range swaps {
+		peerKeys = append(peerKeys, swap.PeerNodeId)
+	}
+	prefetchAliases(peerKeys)
+
 	for _, swap := range swaps {
 		// filter by node Id
 		if nodeId != "" && nodeId != swap.PeerNodeId {
@@ -1366,6 +1374,12 @@ func getNodeAlias(key string) string {
 		return "* closed channel *"
 	}
 
+	// a node unknown to lightning and mempool a moment ago (long closed,
+	// or on a test network) costs a lookup with a timeout every time
+	if failed, ok := aliasMisses.Read(key); ok && time.Since(failed) < time.Hour {
+		return shortKey(key)
+	}
+
 	// try lightning
 	alias = ln.GetAlias(key)
 
@@ -1374,9 +1388,9 @@ func getNodeAlias(key string) string {
 		alias = internet.GetNodeAlias(key)
 	}
 
-	if alias == "" {
-		// return first 20 chars of key
-		return key[:20]
+	if alias == "" || alias == shortKey(key) {
+		aliasMisses.Write(key, time.Now())
+		return shortKey(key)
 	}
 
 	// An alias is 32 bytes chosen by the remote node and psweb renders it with
@@ -1388,6 +1402,38 @@ func getNodeAlias(key string) string {
 	aliasCache.Write(key, alias)
 
 	return alias
+}
+
+// shortKey is the first 20 characters of a node key, shown without an alias
+func shortKey(key string) string {
+	if len(key) > 20 {
+		return key[:20]
+	}
+	return key
+}
+
+// prefetchAliases looks up the aliases of these nodes in parallel, so that
+// a page of swaps waits for the slowest lookup instead of all of them
+func prefetchAliases(keys []string) {
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	seen := make(map[string]bool)
+	for _, key := range keys {
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if _, ok := aliasCache.Read(key); ok {
+			continue
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(key string) {
+			defer func() { <-sem; wg.Done() }()
+			getNodeAlias(key)
+		}(key)
+	}
+	wg.Wait()
 }
 
 // preemptively load all Aliases in cache
