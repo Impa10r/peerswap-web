@@ -118,7 +118,7 @@ Plain HTTP then only serves a page that helps to trust the Root CA: open ```http
 
 The server certificate covers localhost, the host name, ```<hostname>.local``` and the IPv4 addresses of the machine. Other addresses, such as the LAN address of a Docker host, a Tailscale IP or a DNS name, go in PSWeb Addresses on the Config page. If you open PSWeb at an address the certificate does not cover, it takes you to the Config page with that address filled in, and saving updates the certificate without a restart.
 
-To start with a password of your choice, use the -password key. HTTPS can be disabled on the Config page, or with the ```NO_HTTPS=true``` environment variable where the connection is secured elsewhere. Umbrel sets it: umbrelOS serves its apps over HTTPS with its own Umbrel Local HTTPS CA, which can be installed from its Settings. See more [here](https://github.com/Impa10r/peerswap-web/blob/main/SECURITY.md).
+To start with a password of your choice, use the -password key. HTTPS is always on, except with the ```NO_HTTPS=true``` environment variable where the connection is secured elsewhere. Umbrel sets it: umbrelOS serves its apps over HTTPS with its own Umbrel Local HTTPS CA, which can be installed from its Settings. See more [here](https://github.com/Impa10r/peerswap-web/blob/main/SECURITY.md).
 
 ## Update
 

@@ -1822,9 +1822,6 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		errorMessage = keys[0]
 	}
 
-	// Get the hostname of the machine
-	hostname := config.GetHostname()
-
 	// populate server IP if empty
 	if config.Config.ServerIPs == "" {
 		ip := strings.Split(r.Host, ":")[0]
@@ -1856,7 +1853,6 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		Version         string
 		Latest          string
 		Implementation  string
-		HTTPS           string
 		IsPossibleHTTPS bool // disabled on Umbrel
 		ServerIPs       string
 		Fingerprint     string
@@ -1872,7 +1868,6 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		Version:         VERSION,
 		Latest:          latestVersion,
 		Implementation:  ln.IMPLEMENTATION,
-		HTTPS:           "https://" + hostname + ".local:" + config.Config.SecurePort,
 		IsPossibleHTTPS: config.HTTPSPossible(),
 		ServerIPs:       serverIPs,
 		Fingerprint:     config.CAFingerprint(),
@@ -2925,43 +2920,20 @@ func saveConfigHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if os.Getenv("NO_HTTPS") != "true" {
-			secureConnection, err := strconv.ParseBool(r.FormValue("secureConnection"))
+		// HTTPS is always on (unless NO_HTTPS): the page only edits the
+		// addresses its certificate covers
+		if _, ok := r.Form["serverIPs"]; ok && config.HTTPSPossible() && config.Config.SecureConnection &&
+			r.FormValue("serverIPs") != config.Config.ServerIPs {
+			config.Config.ServerIPs = r.FormValue("serverIPs")
+			// new connections pick up the certificate, no restart
+			err := config.GenerateServerCertificate()
+			if err == nil {
+				err = ReloadServerCertificate()
+			}
 			if err != nil {
+				log.Println("GenerateServerCertificate:", err)
 				redirectWithError(w, r, "/config?", err)
 				return
-			}
-
-			// display CA certificate installation instructions
-			if secureConnection && !config.Config.SecureConnection {
-				config.Config.ServerIPs = r.FormValue("serverIPs")
-				if err := config.Save(); err != nil {
-					redirectWithError(w, r, "/config?", err)
-					return
-				}
-				http.Redirect(w, r, "/ca", http.StatusSeeOther)
-				return
-			}
-
-			if r.FormValue("serverIPs") != config.Config.ServerIPs {
-				config.Config.ServerIPs = r.FormValue("serverIPs")
-				if secureConnection {
-					// new connections pick up the certificate, no restart
-					err := config.GenerateServerCertificate()
-					if err == nil {
-						err = ReloadServerCertificate()
-					}
-					if err != nil {
-						log.Println("GenerateServerCertificate:", err)
-						redirectWithError(w, r, "/config?", err)
-						return
-					}
-				}
-			}
-
-			if !secureConnection && config.Config.SecureConnection {
-				// restart to listen on HTTP only
-				showRestartScreen(w, r, false, "", true)
 			}
 		}
 

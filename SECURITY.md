@@ -6,7 +6,7 @@ The plain HTTP port serves only a page to download CA.crt and install it, with i
 
 The client authenticates with a password by default. It is generated on first start and shown once, over HTTPS, to the first visitor, who must log in with it to continue. Until then the UI had no password at all, as before HTTPS was enabled by default, so nobody gains access they did not have. The password is stored in pswebconfig.json (readable by its owner only) and never written to the log. A session browser cookie keeps the authentication for 7 days. Warning: without the CA certificate installed on the user device the browser will display warnings that the server cannot be trusted. This is because a MITM attack is possible, where another server pretends to be PeerSwap Web UI to phish the password. Always install the CA certificate before entering the password.
 
-For mutual TLS (mTLS), a client certificate client.p12 can be generated instead, when HTTPS is enabled on the Config page. It is then installed on the client devices along with CA.crt, and without it the server answers nothing but the CA download and the trust check of the HTTP page. No third party can eavesdrop or use the server.
+For mutual TLS (mTLS), a client certificate client.p12 can be generated instead on the /ca page, which then switches from password to client certificate authentication. It is then installed on the client devices along with CA.crt, and without it the server answers nothing but the CA download and the trust check of the HTTP page. No third party can eavesdrop or use the server.
 
 ## Privacy Disclosure
 

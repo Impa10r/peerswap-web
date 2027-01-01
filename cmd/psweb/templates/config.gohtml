@@ -223,20 +223,7 @@
                     <input class="input is-medium" type="password" value="{{.Config.BitcoinPass}}" name="bitcoinPass" placeholder="Bitcoin Core RPC Password">
                   </div>
                 </div>
-                {{if .IsPossibleHTTPS}}
-                  <div class="field is-horizontal">
-                    <div class="field-label is-normal">
-                      <label title="Enable TLS connection at {{.HTTPS}}" class="label">HTTPS *{{if eq .Implementation "LND"}}*{{end}}</label>
-                    </div>
-                    <div class="field-body">
-                      <div class="select is-medium is-fullwidth">
-                        <select id="secureConnection" name="secureConnection">
-                          <option id="secureConnectionTrue" value="true" {{if .Config.SecureConnection}}selected{{end}}>Enable</option>
-                          <option id="secureConnectionFalse" value="false" {{if not .Config.SecureConnection}}selected{{end}}>Disable</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
+                {{if and .IsPossibleHTTPS .Config.SecureConnection}}
                   <div class="field is-horizontal">
                     <div class="field-label is-normal">
                       <label title="Space separated IP addresses and host names you use to open PeerSwap Web UI (LAN, Tailscale, etc). The HTTPS certificate covers them, along with localhost and the addresses PSWeb finds on this machine." class="label">PSWeb Addresses</label>
@@ -245,7 +232,7 @@
                       <input class="input is-medium" type="text" value="{{.ServerIPs}}" name="serverIPs" placeholder="192.168.1.123 100.123.123.1 mynode.lan">
                     </div>
                   </div>
-                  {{if and .Config.SecureConnection .Fingerprint}}
+                  {{if .Fingerprint}}
                     <div class="field is-horizontal">
                       <div class="field-label is-normal">
                         <label title="Install this certificate on your devices so browsers trust PSWeb's HTTPS connection" class="label">Root CA</label>
@@ -267,9 +254,6 @@
               {{else}}
                   peerswapd
               {{end}}</p>
-              {{if and .IsPossibleHTTPS (eq .Implementation "LND")}}
-                <p>** Changing these values will restart PSWeb</p>
-              {{end}}
               <span class="half-height"></span>
               <input class="button is-large" type="submit" value="Save Configuration">
               <br>
@@ -283,72 +267,6 @@
               </small>         
             </center>
           </form>
-          <div id="passwordModal" class="modal">
-            <div class="modal-background"></div>
-            <div class="modal-card">
-              <header class="modal-card-head">
-                  <p class="modal-card-title">Password Required</p>
-                  <button class="delete" aria-label="close"></button>
-              </header>
-              <section class="modal-card-body">
-                <p>Please enter the password to disable HTTPS:</p>
-                <input type="password" id="passwordInput" class="input">
-              </section>
-              <footer class="modal-card-foot">
-                  <button id="submitPassword" class="button is-success">Submit</button>
-                  <button class="button" id="closeModal">Cancel</button>
-              </footer>
-            </div>
-          </div>
-          <script>
-            document.addEventListener('DOMContentLoaded', () => {
-              const toggleField = document.getElementById('secureConnection');
-              const correctPassword = "{{.Config.Password}}";
-              let previousValue = toggleField.value;
-              const passwordModal = document.getElementById('passwordModal');
-              const closeModal = document.getElementById('closeModal');
-              const passwordInput = document.getElementById('passwordInput');
-              const submitPassword = document.getElementById('submitPassword');
-
-              toggleField.addEventListener('change', function() {
-                const newValue = this.value;
-                if (previousValue === 'true' && newValue === 'false' && correctPassword != '') {
-                    passwordInput.value = ''; // Clear the password input
-                    // show password modal
-                    passwordModal.classList.add('is-active');
-                } 
-              });
-
-              closeModal.addEventListener('click', () => {
-                passwordModal.classList.remove('is-active');
-                // Revert the value back to 'true'
-                document.getElementById('secureConnectionTrue').selected = true;
-                document.getElementById('secureConnectionFalse').selected = false;
-              });
-
-              submitPassword.addEventListener('click', () => {
-                const password = passwordInput.value;
-                if (password !== correctPassword) {
-                  // Revert the value back to 'true'
-                  document.getElementById('secureConnectionTrue').selected = true;
-                  document.getElementById('secureConnectionFalse').selected = false;
-                }
-                // close password modal
-                passwordModal.classList.remove('is-active');
-              });
-
-              // Close the modal when clicking outside of it
-              window.addEventListener('click', (event) => {
-                if (event.target == passwordModal) {
-                  // close password modal
-                  passwordModal.classList.remove('is-active');
-                  // Revert the value back to 'true'
-                  document.getElementById('secureConnectionTrue').selected = true;
-                  document.getElementById('secureConnectionFalse').selected = false;
-                }
-              });
-            });
-          </script>
           <script>
             document.addEventListener('DOMContentLoaded', () => {
               const liquidEnabled = document.getElementById('liquidEnabled');
