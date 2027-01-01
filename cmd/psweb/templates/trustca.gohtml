@@ -3,6 +3,12 @@
     .ca-os-tabs { overflow: visible; }
     .ca-os-tabs ul { flex-wrap: wrap; flex-shrink: 1; border-bottom: none; }
     .ca-os-tabs li a { margin-bottom: 0.25em; }
+    /* styles.css gives every pre a fixed height for the log page */
+    .ca-cmd { position: relative; margin: 0.5em 0; }
+    .ca-cmd pre { height: auto; overflow-y: visible; white-space: pre-wrap; word-break: break-all; padding: 0.75em 3em 0.75em 1em; margin: 0; }
+    .ca-cmd .ca-copy { position: absolute; top: 0.35em; right: 0.35em; padding: 0.2em 0.45em; line-height: 1; cursor: pointer; background: transparent; border: 1px solid currentColor; border-radius: 4px; color: inherit; opacity: 0.7; }
+    .ca-cmd .ca-copy:hover { opacity: 1; }
+    .ca-cmd .ca-copy svg { width: 1.1em; height: 1.1em; vertical-align: middle; }
     .tabs.is-toggle.ca-os-tabs li.is-active a { background-color: #485fc7; border-color: #485fc7; color: #fff; }
   </style>
   <div class="tabs is-toggle is-small ca-os-tabs" style="margin-bottom: 0.75em;">
@@ -49,11 +55,11 @@
   <div class="ca-os content" data-os="linux">
     <ol>
       <li>Add it to the system store (Debian, Ubuntu):
-        <pre>sudo cp ~/Downloads/{{.CADownloadName}} /usr/local/share/ca-certificates/
-sudo update-ca-certificates</pre>
+        <div class="ca-cmd"><pre>sudo cp ~/Downloads/{{.CADownloadName}} /usr/local/share/ca-certificates/
+sudo update-ca-certificates</pre></div>
       </li>
       <li>Chrome and Chromium keep their own store. Import it there with <b>certutil</b> from the <b>libnss3-tools</b> package:
-        <pre>certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "PeerSwap Web UI" -i ~/Downloads/{{.CADownloadName}}</pre>
+        <div class="ca-cmd"><pre>certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "PeerSwap Web UI" -i ~/Downloads/{{.CADownloadName}}</pre></div>
         or in Chrome: <b>Settings</b>, <b>Privacy and security</b>, <b>Security</b>, <b>Manage certificates</b>, <b>Authorities</b>, <b>Import</b>.
       </li>
       <li>For Firefox, follow the Firefox tab. Then restart your browser.</li>
@@ -90,6 +96,42 @@ sudo update-ca-certificates</pre>
         os = 'linux';
       }
       show(os);
+
+      // a copy button on every command
+      var copyIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>';
+      var checkIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+      function copyText(text, done) {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(done);
+          return;
+        }
+        // plain HTTP has no clipboard API
+        var t = document.createElement('textarea');
+        t.value = text;
+        t.style.position = 'fixed';
+        t.style.opacity = '0';
+        document.body.appendChild(t);
+        t.select();
+        document.execCommand('copy');
+        document.body.removeChild(t);
+        done();
+      }
+      document.querySelectorAll('.ca-cmd').forEach(function (box) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ca-copy';
+        btn.title = 'Copy';
+        btn.setAttribute('aria-label', 'Copy command');
+        btn.innerHTML = copyIcon;
+        btn.addEventListener('click', function () {
+          copyText(box.querySelector('pre').textContent, function () {
+            btn.innerHTML = checkIcon;
+            btn.title = 'Copied';
+            setTimeout(function () { btn.innerHTML = copyIcon; btn.title = 'Copy'; }, 1500);
+          });
+        });
+        box.appendChild(btn);
+      });
     })();
   </script>
 {{end}}
@@ -111,7 +153,6 @@ sudo update-ca-certificates</pre>
     .trust-step > .num { flex: none; width: 2em; height: 2em; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 2px solid currentColor; }
     .trust-step > .body { flex: 1; min-width: 0; }
     .fingerprint { font-family: monospace; word-break: break-all; font-size: 0.85em; }
-    .ca-os pre { white-space: pre-wrap; word-break: break-all; }
   </style>
 </head>
 <body>
