@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"text/template"
 	"time"
 
@@ -94,6 +95,18 @@ var (
 )
 
 func start() {
+
+	if password := config.ApplyHTTPSDefault(); password != "" {
+		log.Println("HTTPS enabled with a generated login password:", password)
+		log.Println("The password is also stored as Password in", filepath.Join(config.Config.DataDir, "pswebconfig.json"))
+	}
+
+	if config.Config.SecureConnection {
+		if err := config.EnsureCertificates(); err != nil {
+			log.Fatalln("Cannot create TLS certificates:", err)
+		}
+		log.Println("Root CA SHA-256 fingerprint:", config.CAFingerprint())
+	}
 
 	if config.Config.SecureConnection && config.Config.Password != "" {
 		// generate unique cookie
@@ -174,19 +187,52 @@ func start() {
 	r.HandleFunc("/downloadca", downloadCaHandler)
 	r.HandleFunc("/af", afHandler)
 
-	if config.Config.SecureConnection {
-		// HTTP redirection
-		go func() {
-			httpMux := http.NewServeMux()
-			httpMux.HandleFunc("/", redirectToHTTPS)
-			log.Println("Listening on http://localhost:" + config.Config.ListenPort + " for redirection...")
-			if err := http.ListenAndServe(":"+config.Config.ListenPort, httpMux); err != nil {
-				log.Fatalf("Failed to start HTTP server: %v\n", err)
-			}
-		}()
+	r.HandleFunc(tlsCheckPath, tlsCheckHandler)
 
-		go serveHTTPS(authMiddleware(r))
-		log.Println("Listening HTTPS on port " + config.Config.SecurePort)
+	if config.Config.SecureConnection {
+		// Plain HTTP only helps the browser trust the CA and moves it to HTTPS
+		httpMux := http.NewServeMux()
+		httpMux.Handle("/static/", fs)
+		httpMux.HandleFunc("/downloadca", downloadCaHandler)
+		httpMux.HandleFunc("/", trustCaHandler)
+		httpServer := &http.Server{Handler: httpMux, ErrorLog: NewMuteLogger()}
+		httpsServer := newHTTPSServer(authMiddleware(r))
+
+		if config.Config.SecurePort == config.Config.ListenPort {
+			// one port for both: each connection goes to HTTPS or HTTP by
+			// its first byte
+			tlsL, plainL, err := listenSharedPort(":" + config.Config.ListenPort)
+			if err != nil {
+				log.Fatalf("Failed to listen on port %s: %v\n", config.Config.ListenPort, err)
+			}
+			go func() {
+				if err := httpsServer.ServeTLS(tlsL, "", ""); err != nil {
+					log.Fatalf("Failed to start HTTPS server: %v\n", err)
+				}
+			}()
+			go func() {
+				if err := httpServer.Serve(plainL); err != nil {
+					log.Fatalf("Failed to start HTTP server: %v\n", err)
+				}
+			}()
+			log.Println("Listening HTTPS and HTTP (to help install the CA certificate) on port " + config.Config.ListenPort)
+		} else {
+			httpServer.Addr = ":" + config.Config.ListenPort
+			go func() {
+				if err := httpServer.ListenAndServe(); err != nil {
+					log.Fatalf("Failed to start HTTP server: %v\n", err)
+				}
+			}()
+			log.Println("Listening on http://localhost:" + config.Config.ListenPort + " to help install the CA certificate")
+
+			httpsServer.Addr = ":" + config.Config.SecurePort
+			go func() {
+				if err := httpsServer.ListenAndServeTLS("", ""); err != nil {
+					log.Fatalf("Failed to start HTTPS server: %v\n", err)
+				}
+			}()
+			log.Println("Listening HTTPS on port " + config.Config.SecurePort)
+		}
 	} else {
 		// Start HTTP server
 		http.Handle("/", authMiddleware(r))
@@ -202,33 +248,34 @@ func start() {
 	go startTimer()
 }
 
-func redirectToHTTPS(w http.ResponseWriter, r *http.Request) {
-	url := "https://" + strings.Split(r.Host, ":")[0] + ":" + config.Config.SecurePort + r.URL.String()
-	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
-}
+// the server certificate, swapped in place when it is regenerated
+var (
+	serverCert   *tls.Certificate
+	serverCertMu sync.RWMutex
+)
 
-func serveHTTPS(handler http.Handler) {
-	// Load your certificate and private key
-	certFile := filepath.Join(config.Config.DataDir, "server.crt")
-	keyFile := filepath.Join(config.Config.DataDir, "server.key")
-
-	if !fileExists(certFile) {
-		// generate CA if does not exist
-		if !fileExists(filepath.Join(config.Config.DataDir, "CA.crt")) {
-			config.GenerateCA()
-		}
-		// generate from CA if does not exist
-		config.GenerateServerCertificate()
-	}
-
-	// Load your server certificate and private key
+// ReloadServerCertificate loads server.crt and server.key from disk, so that
+// new TLS connections use them without a restart
+func ReloadServerCertificate() error {
+	certFile, keyFile := config.ServerCertFiles()
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
+		return err
+	}
+	serverCertMu.Lock()
+	serverCert = &cert
+	serverCertMu.Unlock()
+	return nil
+}
+
+// newHTTPSServer returns the HTTPS server, with certificates in its TLSConfig
+func newHTTPSServer(handler http.Handler) *http.Server {
+	if err := ReloadServerCertificate(); err != nil {
 		log.Fatalf("Failed to load server certificate: %v", err)
 	}
 
 	// Load CA certificate
-	caCert, err := os.ReadFile(filepath.Join(config.Config.DataDir, "CA.crt"))
+	caCert, err := os.ReadFile(config.CACertPath())
 	if err != nil {
 		log.Fatalf("Failed to load CA certificate: %v", err)
 	}
@@ -237,29 +284,30 @@ func serveHTTPS(handler http.Handler) {
 
 	// Configure TLS settings
 	tlsConfig := &tls.Config{
-		Certificates: []tls.Certificate{cert},
-		ClientCAs:    caCertPool,
-		ClientAuth:   tls.RequireAndVerifyClientCert, // Require and verify client certificate
-		MinVersion:   tls.VersionTLS12,               // Force TLS 1.2 or higher
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			serverCertMu.RLock()
+			defer serverCertMu.RUnlock()
+			return serverCert, nil
+		},
+		ClientCAs: caCertPool,
+		// A client certificate is verified when given, and authMiddleware
+		// rejects requests without one unless password auth is enabled.
+		// Requiring it in the handshake would also fail the CA trust check
+		// that the HTTP page runs before the certificate is installed.
+		ClientAuth: tls.VerifyClientCertIfGiven,
+		MinVersion: tls.VersionTLS12, // Force TLS 1.2 or higher
 	}
 
-	// Do not require client certificate if Password auth enabled
+	// Do not ask for a client certificate if Password auth enabled
 	if config.Config.Password != "" {
 		tlsConfig.ClientAuth = tls.NoClientCert
 	}
 
-	server := &http.Server{
-		Addr:      ":" + config.Config.SecurePort,
+	return &http.Server{
 		Handler:   handler,
 		TLSConfig: tlsConfig,
 		// Assign the mute logger to prevent log spamming
 		ErrorLog: NewMuteLogger(),
-	}
-
-	// Start the HTTPS server
-	err = server.ListenAndServeTLS(certFile, keyFile)
-	if err != nil {
-		log.Fatalf("Failed to start HTTPS server: %v\n", err)
 	}
 }
 

@@ -239,12 +239,25 @@
                   </div>
                   <div class="field is-horizontal">
                     <div class="field-label is-normal">
-                      <label title="Space separated additional IP addresses for PeerSwap Web UI server certificate (LAN, Tailscale, etc)" class="label">PSWeb IPs *{{if eq .Implementation "LND"}}*{{end}}</label>
+                      <label title="Space separated IP addresses and host names you use to open PeerSwap Web UI (LAN, Tailscale, etc). The HTTPS certificate covers them, along with localhost and the addresses PSWeb finds on this machine." class="label">PSWeb Addresses</label>
                     </div>
                     <div class="field-body">
-                      <input class="input is-medium" type="text" value="{{.Config.ServerIPs}}" name="serverIPs" placeholder="192.168.1.123 100.123.123.1">
+                      <input class="input is-medium" type="text" value="{{.ServerIPs}}" name="serverIPs" placeholder="192.168.1.123 100.123.123.1 mynode.lan">
                     </div>
                   </div>
+                  {{if and .Config.SecureConnection .Fingerprint}}
+                    <div class="field is-horizontal">
+                      <div class="field-label is-normal">
+                        <label title="Install this certificate on your devices so browsers trust PSWeb's HTTPS connection" class="label">Root CA</label>
+                      </div>
+                      <div class="field-body">
+                        <div>
+                          <a class="button is-medium" href="/downloadca">Download CA certificate</a>
+                          <p><small title="SHA-256 fingerprint of the CA certificate">SHA-256: <span style="font-family: monospace; word-break: break-all;">{{.Fingerprint}}</span></small></p>
+                        </div>
+                      </div>
+                    </div>
+                  {{end}}
                 {{end}}
               </div>
             </div>

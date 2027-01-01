@@ -1833,6 +1833,19 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// the browser reached us at an address the certificate does not cover:
+	// offer it in the PSWeb addresses field, saving adds it
+	popUpMessage := ""
+	serverIPs := config.Config.ServerIPs
+	if host := r.URL.Query().Get("addhost"); host != "" && config.Config.SecureConnection && !config.ServerCertCovers(host) {
+		saved := config.Config.ServerIPs
+		if config.AddServerAddress(host) {
+			serverIPs = config.Config.ServerIPs
+			popUpMessage = "The HTTPS certificate does not include " + host + " yet. It was added to PSWeb Addresses, Save Configuration to update the certificate."
+		}
+		config.Config.ServerIPs = saved
+	}
+
 	type Page struct {
 		Authenticated   bool
 		ErrorMessage    string
@@ -1845,12 +1858,14 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		Implementation  string
 		HTTPS           string
 		IsPossibleHTTPS bool // disabled on Umbrel
+		ServerIPs       string
+		Fingerprint     string
 	}
 
 	data := Page{
 		Authenticated:   config.Config.SecureConnection && config.Config.Password != "",
 		ErrorMessage:    errorMessage,
-		PopUpMessage:    "",
+		PopUpMessage:    popUpMessage,
 		MempoolFeeRate:  mempoolFeeRate,
 		ColorScheme:     config.Config.ColorScheme,
 		Config:          config.Config,
@@ -1858,7 +1873,9 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		Latest:          latestVersion,
 		Implementation:  ln.IMPLEMENTATION,
 		HTTPS:           "https://" + hostname + ".local:" + config.Config.SecurePort,
-		IsPossibleHTTPS: os.Getenv("NO_HTTPS") == "",
+		IsPossibleHTTPS: config.HTTPSPossible(),
+		ServerIPs:       serverIPs,
+		Fingerprint:     config.CAFingerprint(),
 	}
 
 	// executing template named "config"
@@ -1888,6 +1905,14 @@ func caHandler(w http.ResponseWriter, r *http.Request) {
 		ColorScheme    string
 		Config         config.Configuration
 		Password       string
+		Fingerprint    string
+		CADownloadName string
+	}
+
+	if err := config.EnsureCertificates(); err != nil {
+		log.Println("Error generating certificates:", err)
+		redirectWithError(w, r, "/config?", err)
+		return
 	}
 
 	data := Page{
@@ -1898,15 +1923,8 @@ func caHandler(w http.ResponseWriter, r *http.Request) {
 		ColorScheme:    config.Config.ColorScheme,
 		Config:         config.Config,
 		Password:       password,
-	}
-
-	if !fileExists(filepath.Join(config.Config.DataDir, "CA.crt")) {
-		err := config.GenerateCA()
-		if err != nil {
-			log.Println("Error generating CA.crt:", err)
-			redirectWithError(w, r, "/config?", err)
-			return
-		}
+		Fingerprint:    config.CAFingerprint(),
+		CADownloadName: caDownloadName,
 	}
 
 	err = config.GenerateClientCertificate(password)
@@ -2918,10 +2936,13 @@ func saveConfigHandler(w http.ResponseWriter, r *http.Request) {
 			if r.FormValue("serverIPs") != config.Config.ServerIPs {
 				config.Config.ServerIPs = r.FormValue("serverIPs")
 				if secureConnection {
-					if err := config.GenerateServerCertificate(); err == nil {
-						showRestartScreen(w, r, true, config.Config.Password, true)
-					} else {
-						log.Println("GenereateServerCertificate:", err)
+					// new connections pick up the certificate, no restart
+					err := config.GenerateServerCertificate()
+					if err == nil {
+						err = ReloadServerCertificate()
+					}
+					if err != nil {
+						log.Println("GenerateServerCertificate:", err)
 						redirectWithError(w, r, "/config?", err)
 						return
 					}
@@ -3108,14 +3129,6 @@ func backupHandler(w http.ResponseWriter, r *http.Request) {
 	} else {
 		redirectWithError(w, r, "/liquid?", err)
 	}
-}
-
-func downloadCaHandler(w http.ResponseWriter, r *http.Request) {
-	fileName := "CA.crt"
-	// Set the Content-Disposition header to suggest a filename
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s", fileName))
-	// Serve the file for download
-	http.ServeFile(w, r, filepath.Join(config.Config.DataDir, fileName))
 }
 
 // shows peerswapd log

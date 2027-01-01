@@ -39,7 +39,10 @@ func main() {
 	config.Load(*dataDir, "mainnet")
 
 	if *password != "" {
-		// enable HTTPS
+		// enable HTTPS, on the HTTP port unless it was enabled before
+		if !config.Config.SecureConnection {
+			config.Config.SecurePort = config.Config.ListenPort
+		}
 		config.Config.SecureConnection = true
 		config.Config.Password = *password
 		config.Save()

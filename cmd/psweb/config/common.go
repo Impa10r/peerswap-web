@@ -53,6 +53,9 @@ type Configuration struct {
 	ServerIPs               string
 	SecurePort              string
 	Password                string
+	// set once HTTPS has been turned on by default, so that a later choice
+	// to disable it is respected
+	HTTPSDefaultApplied bool
 }
 
 var Config Configuration
@@ -176,6 +179,44 @@ func Load(dataDir string, network string) {
 	SavePS()
 }
 
+// HTTPSPossible is false where TLS is terminated elsewhere (Umbrel sets
+// NO_HTTPS, its app proxy serves the UI over its own connection)
+func HTTPSPossible() bool {
+	return os.Getenv("NO_HTTPS") == ""
+}
+
+// ApplyHTTPSDefault turns HTTPS on once for every install, new or upgraded,
+// with a generated login password. Installs that already use HTTPS keep
+// their authentication (client certificate or password). Returns the
+// generated password, or "" when none was generated.
+func ApplyHTTPSDefault() string {
+	if Config.HTTPSDefaultApplied || !HTTPSPossible() {
+		return ""
+	}
+
+	generated := ""
+	if !Config.SecureConnection {
+		Config.SecureConnection = true
+		// HTTPS shares the HTTP port. Installs that already used HTTPS keep
+		// their separate port, which their bookmarks point to.
+		Config.SecurePort = Config.ListenPort
+		if Config.Password == "" {
+			password, err := GeneratePassword(12)
+			if err != nil {
+				log.Println("Cannot generate password, HTTPS stays off:", err)
+				Config.SecureConnection = false
+				return ""
+			}
+			Config.Password = password
+			generated = password
+		}
+	}
+
+	Config.HTTPSDefaultApplied = true
+	Save()
+	return generated
+}
+
 // saves PS Web config to pswebconfig.json
 func Save() error {
 	jsonData, err := json.MarshalIndent(Config, "", "  ")
@@ -184,7 +225,8 @@ func Save() error {
 		return err
 	}
 	filename := filepath.Join(Config.DataDir, "pswebconfig.json")
-	err = os.WriteFile(filename, jsonData, 0644)
+	// holds the login password and RPC credentials
+	err = os.WriteFile(filename, jsonData, 0600)
 	if err != nil {
 		log.Println("Error saving config file:", err)
 		return err

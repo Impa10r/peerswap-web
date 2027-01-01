@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"net/url"
 	"path"
 	"peerswap-web/cmd/psweb/config"
 	"strings"
@@ -14,7 +15,14 @@ func authMiddleware(next http.Handler) http.Handler {
 		// checks can't be bypassed via traversal or trailing garbage.
 		cleanPath := path.Clean(r.URL.Path)
 
-		if config.Config.SecureConnection && cleanPath != "/downloadca" {
+		// the CA download and the trust check must work before anything is
+		// installed, whatever the authentication mode
+		if cleanPath == "/downloadca" || cleanPath == tlsCheckPath {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		if config.Config.SecureConnection {
 			if r.TLS != nil {
 				// Check client certificate
 				if len(r.TLS.PeerCertificates) == 0 {
@@ -32,6 +40,15 @@ func authMiddleware(next http.Handler) http.Handler {
 				}
 			} else {
 				http.Error(w, "Requires TLS connection", http.StatusForbidden)
+				return
+			}
+		}
+
+		// the address in the browser is missing from the server certificate:
+		// open Config with it filled in, so saving adds it
+		if config.Config.SecureConnection && cleanPath != "/config" && !isExemptPath(cleanPath) {
+			if host := hostNotCovered(r); host != "" {
+				http.Redirect(w, r, "/config?addhost="+url.QueryEscape(host), http.StatusFound)
 				return
 			}
 		}
