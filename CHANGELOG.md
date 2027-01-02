@@ -1,5 +1,10 @@
 # Versions
 
+## 7.0.5
+
+- Trust page: create the certificate store of Chrome, Chromium, Brave, Edge and Opera on Linux when it is missing (certutil failed with SEC_ERROR_BAD_DATABASE), and show the path of the newer certificate manager
+- Trust page: stay blank while checking whether the CA is trusted, so devices that already trust it go to HTTPS without the page flashing
+
 ## 7.0.4
 
 - Enable HTTPS by default on the same port 1984, with a generated login password that is shown once, and logging in with it right away. Installs already using HTTPS keep their settings and port
