@@ -58,10 +58,11 @@
         <div class="ca-cmd"><pre>sudo cp ~/Downloads/{{.CADownloadName}} /usr/local/share/ca-certificates/
 sudo update-ca-certificates</pre></div>
       </li>
-      <li>Chrome and Chromium keep their own store. Import it there with <b>certutil</b> from the <b>libnss3-tools</b> package (Debian, Ubuntu):
+      <li>Chrome, Chromium, Brave, Edge and Opera ignore the system store and use their own. Import it there with <b>certutil</b> from the <b>libnss3-tools</b> package (Debian, Ubuntu). The second line creates the store if the browser has not yet:
         <div class="ca-cmd"><pre>sudo apt install libnss3-tools
+[ -f ~/.pki/nssdb/cert9.db ] || { mkdir -p ~/.pki/nssdb && certutil -d sql:$HOME/.pki/nssdb -N --empty-password; }
 certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "PeerSwap Web UI" -i ~/Downloads/{{.CADownloadName}}</pre></div>
-        or in Chrome: <b>Settings</b>, <b>Privacy and security</b>, <b>Security</b>, <b>Manage certificates</b>, <b>Authorities</b>, <b>Import</b>.
+        or in the browser: <b>Settings</b>, <b>Privacy and security</b>, <b>Security</b>, <b>Manage certificates</b>, <b>Local certificates</b>, <b>Custom</b>, <b>Installed by you</b>, <b>Trusted certificates</b>, <b>Import</b> (in older versions: <b>Authorities</b>, <b>Import</b>).
       </li>
       <li>For Firefox, follow the Firefox tab. Then restart your browser.</li>
     </ol>
