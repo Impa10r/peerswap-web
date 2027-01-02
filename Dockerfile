@@ -30,6 +30,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM debian:bookworm-slim
 
+# image.source links the image to this repository, so it is listed under
+# Packages there instead of being reachable only by its registry URL.
+LABEL org.opencontainers.image.source="https://github.com/Impa10r/peerswap-web"
+LABEL org.opencontainers.image.description="A lightweight Web UI for PeerSwap"
+LABEL org.opencontainers.image.licenses="MIT"
+
 RUN apt-get update && apt-get install -y --no-install-recommends supervisor ca-certificates && \
     rm -rf /var/lib/apt/lists/* && \
     mkdir -p /var/log/supervisor
