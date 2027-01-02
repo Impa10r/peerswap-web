@@ -1,0 +1,266 @@
+{{define "cainstall"}}
+  <style>
+    .ca-os-tabs { overflow: visible; }
+    .ca-os-tabs ul { flex-wrap: wrap; flex-shrink: 1; border-bottom: none; }
+    .ca-os-tabs li a { margin-bottom: 0.25em; }
+    /* styles.css gives every pre a fixed height for the log page */
+    .ca-cmd { position: relative; margin: 0.5em 0; }
+    .ca-cmd pre { height: auto; overflow-y: visible; white-space: pre-wrap; word-break: break-all; padding: 0.75em 3em 0.75em 1em; margin: 0; }
+    .ca-cmd .ca-copy { position: absolute; top: 0.35em; right: 0.35em; padding: 0.2em 0.45em; line-height: 1; cursor: pointer; background: transparent; border: 1px solid currentColor; border-radius: 4px; color: inherit; opacity: 0.7; }
+    .ca-cmd .ca-copy:hover { opacity: 1; }
+    .ca-cmd .ca-copy svg { width: 1.1em; height: 1.1em; vertical-align: middle; }
+    .tabs.is-toggle.ca-os-tabs li.is-active a { background-color: #485fc7; border-color: #485fc7; color: #fff; }
+  </style>
+  <div class="tabs is-toggle is-small ca-os-tabs" style="margin-bottom: 0.75em;">
+    <ul>
+      <li data-os="windows"><a>Windows</a></li>
+      <li data-os="macos"><a>macOS</a></li>
+      <li data-os="ios"><a>iPhone / iPad</a></li>
+      <li data-os="android"><a>Android</a></li>
+      <li data-os="linux"><a>Linux</a></li>
+      <li data-os="firefox"><a>Firefox</a></li>
+    </ul>
+  </div>
+  <div class="ca-os content" data-os="windows">
+    <ol>
+      <li>Open the downloaded <b>{{.CADownloadName}}</b> and click <b>Install Certificate</b>.</li>
+      <li>Choose <b>Current User</b>, then <b>Place all certificates in the following store</b>, <b>Browse</b>, and select <b>Trusted Root Certification Authorities</b>.</li>
+      <li>Click <b>Finish</b> and confirm the security warning with <b>Yes</b>.</li>
+      <li>Restart your browser. Chrome, Edge and Firefox use the Windows certificate store.</li>
+    </ol>
+  </div>
+  <div class="ca-os content" data-os="macos">
+    <ol>
+      <li>Open the downloaded <b>{{.CADownloadName}}</b>. Keychain Access adds it to the <b>login</b> keychain.</li>
+      <li>In Keychain Access, double-click <b>PeerSwap Web UI Local Root CA</b> and expand <b>Trust</b>.</li>
+      <li>Set <b>When using this certificate</b> to <b>Always Trust</b>, close the window and enter your macOS password.</li>
+      <li>Restart your browser. Safari, Chrome, Edge and Firefox use the macOS keychain.</li>
+    </ol>
+  </div>
+  <div class="ca-os content" data-os="ios">
+    <ol>
+      <li>Open this page in <b>Safari</b>, tap <b>Download</b> and then <b>Allow</b>.</li>
+      <li>Open <b>Settings</b>, tap <b>Profile Downloaded</b> (or <b>General</b>, <b>VPN &amp; Device Management</b>), select the PeerSwap profile and tap <b>Install</b>.</li>
+      <li>Go to <b>Settings</b>, <b>General</b>, <b>About</b>, <b>Certificate Trust Settings</b> and turn on full trust for <b>PeerSwap Web UI Local Root CA</b>. Without this step the certificate is installed but not trusted.</li>
+    </ol>
+  </div>
+  <div class="ca-os content" data-os="android">
+    <ol>
+      <li>Tap <b>Download</b>.</li>
+      <li>Open <b>Settings</b> and search for <b>CA certificate</b>. It is usually under <b>Security &amp; privacy</b>, <b>More security settings</b>, <b>Encryption &amp; credentials</b>, <b>Install a certificate</b>.</li>
+      <li>Tap <b>CA certificate</b>, then <b>Install anyway</b>, and pick <b>{{.CADownloadName}}</b> from Downloads.</li>
+      <li>Chrome trusts it right away. Firefox also needs <b>Settings</b>, <b>About Firefox</b>: tap the logo five times, then <b>Settings</b>, <b>Secret Settings</b>, <b>Use third party CA certificates</b>.</li>
+    </ol>
+  </div>
+  <div class="ca-os content" data-os="linux">
+    <ol>
+      <li>Add it to the system store (Debian, Ubuntu):
+        <div class="ca-cmd"><pre>sudo cp ~/Downloads/{{.CADownloadName}} /usr/local/share/ca-certificates/
+sudo update-ca-certificates</pre></div>
+      </li>
+      <li>Chrome and Chromium keep their own store. Import it there with <b>certutil</b> from the <b>libnss3-tools</b> package (Debian, Ubuntu):
+        <div class="ca-cmd"><pre>sudo apt install libnss3-tools
+certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "PeerSwap Web UI" -i ~/Downloads/{{.CADownloadName}}</pre></div>
+        or in Chrome: <b>Settings</b>, <b>Privacy and security</b>, <b>Security</b>, <b>Manage certificates</b>, <b>Authorities</b>, <b>Import</b>.
+      </li>
+      <li>For Firefox, follow the Firefox tab. Then restart your browser.</li>
+    </ol>
+  </div>
+  <div class="ca-os content" data-os="firefox">
+    <ol>
+      <li>Open <b>Settings</b>, <b>Privacy &amp; Security</b>, scroll to <b>Certificates</b> and click <b>Manage certificates</b> (<b>View Certificates</b> in older versions).</li>
+      <li>Switch to the <b>Authorities</b> tab first. The window opens on <b>Your Certificates</b>, which refuses this file with "you do not own the corresponding private key".</li>
+      <li>On <b>Authorities</b>, click <b>Import</b> and pick <b>{{.CADownloadName}}</b>.</li>
+      <li>Tick <b>Trust this CA to identify websites</b> and click <b>OK</b>.</li>
+    </ol>
+    <p>On Windows and macOS Firefox also trusts certificates installed in the system, so the Windows or macOS steps are enough.</p>
+  </div>
+  <script>
+    (function () {
+      var tabs = document.querySelectorAll('.ca-os-tabs li');
+      var panes = document.querySelectorAll('.ca-os');
+      function show(os) {
+        tabs.forEach(function (t) { t.classList.toggle('is-active', t.dataset.os === os); });
+        panes.forEach(function (p) { p.hidden = p.dataset.os !== os; });
+      }
+      tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.dataset.os); }); });
+      var ua = navigator.userAgent;
+      var os = 'windows';
+      if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) {
+        os = 'ios';
+      } else if (/Android/.test(ua)) {
+        os = 'android';
+      } else if (/Firefox\//.test(ua) && /Linux/.test(ua)) {
+        os = 'firefox';
+      } else if (/Macintosh|Mac OS X/.test(ua)) {
+        os = 'macos';
+      } else if (/Linux|X11|CrOS/.test(ua)) {
+        os = 'linux';
+      }
+      show(os);
+
+      // a copy button on every command
+      var copyIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>';
+      var checkIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+      function copyText(text, done) {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(done);
+          return;
+        }
+        // plain HTTP has no clipboard API
+        var t = document.createElement('textarea');
+        t.value = text;
+        t.style.position = 'fixed';
+        t.style.opacity = '0';
+        document.body.appendChild(t);
+        t.select();
+        document.execCommand('copy');
+        document.body.removeChild(t);
+        done();
+      }
+      document.querySelectorAll('.ca-cmd').forEach(function (box) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ca-copy';
+        btn.title = 'Copy';
+        btn.setAttribute('aria-label', 'Copy command');
+        btn.innerHTML = copyIcon;
+        btn.addEventListener('click', function () {
+          copyText(box.querySelector('pre').textContent, function () {
+            btn.innerHTML = checkIcon;
+            btn.title = 'Copied';
+            setTimeout(function () { btn.innerHTML = copyIcon; btn.title = 'Copy'; }, 1500);
+          });
+        });
+        box.appendChild(btn);
+      });
+    })();
+  </script>
+{{end}}
+
+{{define "trustca"}}
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trust PeerSwap Web UI</title>
+  <link rel=apple-touch-icon sizes=180x180 href="/static/apple-touch-icon.png">
+  <link rel=icon type=image/png sizes=32x32 href="/static/favicon-32x32.png">
+  <link rel=icon href="/static/favicon.ico">
+  <link rel="stylesheet" href="/static/bulma-{{.ColorScheme}}.min.css">
+  <link rel="stylesheet" href="/static/styles.css">
+  <style>
+    .trust-step { display: flex; gap: 0.75em; align-items: flex-start; margin-top: 1.25em; }
+    .trust-step > .num { flex: none; width: 2em; height: 2em; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 2px solid currentColor; }
+    .trust-step > .body { flex: 1; min-width: 0; }
+    .fingerprint { font-family: monospace; word-break: break-all; font-size: 0.85em; }
+  </style>
+</head>
+<body>
+  <section class="section">
+    <div class="container">
+      <div class="columns is-centered">
+        <div class="column is-8-desktop is-10-tablet is-12-mobile">
+          <div class="box has-text-left">
+            <center><img src="/static/peerswap_logo.png" alt="PEERSWAP" style="max-height: 3em;"></center>
+            <h3 class="title is-4" style="margin-top: 0.75em;">Trust your Root CA</h3>
+            <p>PeerSwap Web UI only opens over an encrypted HTTPS connection. Its certificate is signed by a Root Certificate Authority (CA) that was created on your node. Download it and trust it on this device once, so your browser can tell it is really talking to your node.</p>
+
+            <div id="trusted" class="notification is-success" hidden style="margin-top: 1em;">
+              This device already trusts your Root CA. Opening PeerSwap Web UI&hellip;
+            </div>
+
+            <div class="trust-step">
+              <div class="num">1</div>
+              <div class="body">
+                <p><b>Download the Root CA</b></p>
+                <p style="margin: 0.5em 0;"><a class="button is-medium is-link" style="white-space: normal; height: auto;" href="/downloadca" download="{{.CADownloadName}}">Download CA certificate</a></p>
+                <p><small>SHA-256 fingerprint, which you can compare with the one on the Config page or in psweb.log:</small></p>
+                <p class="fingerprint">{{.Fingerprint}}</p>
+              </div>
+            </div>
+
+            <div class="trust-step">
+              <div class="num">2</div>
+              <div class="body">
+                <p style="margin-bottom: 0.5em;"><b>Trust it on this device</b></p>
+                {{template "cainstall" .}}
+              </div>
+            </div>
+
+            <div class="trust-step">
+              <div class="num">3</div>
+              <div class="body">
+                <p><b>Open PeerSwap Web UI over HTTPS</b></p>
+                {{if not .HostCovered}}
+                  <div class="notification is-warning" style="margin: 0.5em 0;">
+                    The certificate does not include <b>{{.Host}}</b> yet, so your browser will warn once even after you trust the CA. Continue past the warning{{if .ShowPassword}} and save the password{{else if .PasswordAuth}} and log in{{end}}: PeerSwap Web UI will open the Config page with this address filled in, and saving adds it to the certificate.
+                  </div>
+                {{end}}
+                <p style="margin: 0.5em 0;">
+                  <button id="check" class="button is-medium is-success">Test and continue</button>
+                  <span id="status" style="margin-left: 0.5em;"></span>
+                </p>
+                <p><small><a href="{{.TargetHTML}}">Continue without testing</a> (your browser will show a warning if the CA is not trusted yet)</small></p>
+                {{if .ShowPassword}}
+                  <p style="margin-top: 0.5em;"><small>Over HTTPS, PeerSwap Web UI will show the login password it generated, once. Have your password manager ready.</small></p>
+                {{else if .PasswordAuth}}
+                  <p style="margin-top: 0.5em;"><small>Log in with your PeerSwap Web UI password. If you lost it, it is stored as <b>Password</b> in pswebconfig.json in the PeerSwap data folder.</small></p>
+                {{end}}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <script>
+    (function () {
+      var target = {{.TargetJS}};
+      var checkURL = {{.CheckJS}};
+      var status = document.getElementById('status');
+
+      // The image loads only when the TLS handshake succeeds, which needs a
+      // trusted CA and a certificate that covers this address.
+      function check(done) {
+        var img = new Image();
+        var finished = false;
+        var timer = setTimeout(function () { finish(false); }, 5000);
+        function finish(ok) {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          done(ok);
+        }
+        img.onload = function () { finish(true); };
+        img.onerror = function () { finish(false); };
+        img.src = checkURL + '?t=' + Date.now();
+      }
+
+      function go() { window.location.replace(target); }
+
+      document.getElementById('check').addEventListener('click', function () {
+        status.textContent = 'Testing\u2026';
+        check(function (ok) {
+          if (ok) {
+            status.textContent = '\u2714 Trusted, opening\u2026';
+            go();
+          } else {
+            status.textContent = '\u2718 Not trusted yet. Finish step 2 and restart your browser, then test again.';
+          }
+        });
+      });
+
+      // a device that already trusts the CA goes straight through
+      check(function (ok) {
+        if (ok) {
+          document.getElementById('trusted').hidden = false;
+          go();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
+{{end}}

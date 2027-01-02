@@ -1,5 +1,16 @@
 # Versions
 
+## 7.0.4
+
+- Enable HTTPS by default on the same port 1984, with a generated login password that is shown once, and logging in with it right away. Installs already using HTTPS keep their settings and port
+- Plain HTTP shows a page to download and trust the Root CA, with steps for each device, then continues over HTTPS
+- Remove the HTTPS option and client certificate (mTLS) login: installs that used client certificates get a generated password
+- Renew the server certificate automatically, accepted by Apple devices and Firefox, and add missing addresses from the Config page without a restart
+- Keep logins across restarts, and separate for LND and CLN instances on the same machine
+- Fix older swap history pages hanging on peers unknown to the node: look up aliases in parallel and remember failed lookups for an hour
+- Pin PeerSwap v7.0.4 from the Impa10r fork, which enables Liquid swaps again. Liquid mainnet now needs elementsd 23.3.4 or newer, and PeerSwap refuses to start against an older node
+- Bump dependencies (Dependabot alerts, golang.org/x/net IDNA fix)
+
 ## 7.0.3
 
 - Pin PeerSwap v7.0.3 in docker image

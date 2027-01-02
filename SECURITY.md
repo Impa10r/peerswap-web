@@ -1,8 +1,12 @@
 # Security Protocol
 
-PeerSwap Web UI offers secure communication with the clients via mTLS. When SecureConnection option is enabled in pswebconfig.json, a self-signed root "Certificate Authority" CA.crt file is created in the config folder. It is then used to sign two certificates: server.crt and client.p12. Both CA.crt and client.p12 need to be installed on the client's devices, to bootstrap a secure connection with the server. The certificates are used during the TLS handshake to authenticate the server to the client and vice versa. Our communication channel is now encrypted and no third party can eavesdrop or connect to the server.
+PeerSwap Web UI serves its pages over TLS (HTTPS) by default. On first start it creates a self-signed root "Certificate Authority" CA.crt in the config folder and uses it to sign server.crt. The server certificate is valid for 800 days, as Apple devices refuse longer ones, and is renewed automatically before it expires or when the addresses of the machine change. The CA is kept, so devices that trust it keep working.
 
-Additionally, it is possible to opt-in for a password. In this case a session browser cookie is used to maintain authentication status for 7 days. Warning: without CA certificate installed on the user device the browser will display warnings that the server cannot be trusted. This is because MITM attack is possible, where another server pretends to be PeerSwap Web UI to phish the password. Always make sure to install the CA certificates when opting for password authentication.  
+The plain HTTP port serves only a page to download CA.crt and install it, with its SHA-256 fingerprint, which is also written to psweb.log and shown on the Config page. Compare the fingerprints before trusting the certificate: a page served over plain HTTP can be altered by anyone on the network path.
+
+The client authenticates with a password by default. It is generated on first start and shown once, over HTTPS, to the first visitor, who must log in with it to continue. Until then the UI had no password at all, as before HTTPS was enabled by default, so nobody gains access they did not have. The password is stored in pswebconfig.json (readable by its owner only) and never written to the log. A session browser cookie keeps the authentication for 7 days. Warning: without the CA certificate installed on the user device the browser will display warnings that the server cannot be trusted. This is because a MITM attack is possible, where another server pretends to be PeerSwap Web UI to phish the password. Always install the CA certificate before entering the password.
+
+Client certificates (mTLS) are no longer supported. Installs that used them get a generated password on upgrade, shown once like above, and client.p12 can be deleted from the config folder.
 
 ## Privacy Disclosure
 

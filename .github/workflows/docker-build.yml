@@ -11,7 +11,7 @@ on:
 
 env:
   IMAGE: ghcr.io/impa10r/peerswap-web
-  COMMIT: dba0c2078c233696de90a1241019278bde84aa27
+  COMMIT: d7645f24acf515358de10482039b71bb14fe5bf5
 
 jobs:
   build:

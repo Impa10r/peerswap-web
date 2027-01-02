@@ -1822,15 +1822,25 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		errorMessage = keys[0]
 	}
 
-	// Get the hostname of the machine
-	hostname := config.GetHostname()
-
 	// populate server IP if empty
 	if config.Config.ServerIPs == "" {
 		ip := strings.Split(r.Host, ":")[0]
 		if net.ParseIP(ip) != nil && ip != "127.0.0.1" {
 			config.Config.ServerIPs = ip
 		}
+	}
+
+	// the browser reached us at an address the certificate does not cover:
+	// offer it in the PSWeb addresses field, saving adds it
+	popUpMessage := ""
+	serverIPs := config.Config.ServerIPs
+	if host := r.URL.Query().Get("addhost"); host != "" && config.Config.SecureConnection && !config.ServerCertCovers(host) {
+		saved := config.Config.ServerIPs
+		if config.AddServerAddress(host) {
+			serverIPs = config.Config.ServerIPs
+			popUpMessage = "The HTTPS certificate does not include " + host + " yet. It was added to PSWeb Addresses, Save Configuration to update the certificate."
+		}
+		config.Config.ServerIPs = saved
 	}
 
 	type Page struct {
@@ -1843,97 +1853,54 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		Version         string
 		Latest          string
 		Implementation  string
-		HTTPS           string
 		IsPossibleHTTPS bool // disabled on Umbrel
+		ServerIPs       string
+		Fingerprint     string
 	}
 
 	data := Page{
 		Authenticated:   config.Config.SecureConnection && config.Config.Password != "",
 		ErrorMessage:    errorMessage,
-		PopUpMessage:    "",
+		PopUpMessage:    popUpMessage,
 		MempoolFeeRate:  mempoolFeeRate,
 		ColorScheme:     config.Config.ColorScheme,
 		Config:          config.Config,
 		Version:         VERSION,
 		Latest:          latestVersion,
 		Implementation:  ln.IMPLEMENTATION,
-		HTTPS:           "https://" + hostname + ".local:" + config.Config.SecurePort,
-		IsPossibleHTTPS: os.Getenv("NO_HTTPS") == "",
+		IsPossibleHTTPS: config.HTTPSPossible(),
+		ServerIPs:       serverIPs,
+		Fingerprint:     config.CAFingerprint(),
 	}
 
 	// executing template named "config"
 	executeTemplate(w, "config", data)
 }
 
-func caHandler(w http.ResponseWriter, r *http.Request) {
-	//check for error message to display
-	errorMessage := ""
-	keys, ok := r.URL.Query()["err"]
-	if ok && len(keys[0]) > 0 {
-		errorMessage = keys[0]
+// logIn keeps the browser authenticated for 7 days with a session cookie
+func logIn(w http.ResponseWriter, r *http.Request) {
+	session, _ := store.Get(r, sessionName())
+	session.Options = &sessions.Options{
+		Path:     "/",
+		MaxAge:   604800, // 7 days
+		HttpOnly: true,
+		Secure:   config.Config.SecureConnection,
+		SameSite: http.SameSiteLaxMode,
 	}
-
-	password, err := config.GeneratePassword(10)
-	if err != nil {
-		log.Println("GeneratePassword:", err)
-		redirectWithError(w, r, "/config?", err)
-		return
-	}
-
-	type Page struct {
-		Authenticated  bool
-		ErrorMessage   string
-		PopUpMessage   string
-		MempoolFeeRate float64
-		ColorScheme    string
-		Config         config.Configuration
-		Password       string
-	}
-
-	data := Page{
-		Authenticated:  config.Config.SecureConnection && config.Config.Password != "",
-		ErrorMessage:   errorMessage,
-		PopUpMessage:   "",
-		MempoolFeeRate: mempoolFeeRate,
-		ColorScheme:    config.Config.ColorScheme,
-		Config:         config.Config,
-		Password:       password,
-	}
-
-	if !fileExists(filepath.Join(config.Config.DataDir, "CA.crt")) {
-		err := config.GenerateCA()
-		if err != nil {
-			log.Println("Error generating CA.crt:", err)
-			redirectWithError(w, r, "/config?", err)
-			return
-		}
-	}
-
-	err = config.GenerateClientCertificate(password)
-	if err != nil {
-		log.Println("Error generating client.p12:", err)
-		redirectWithError(w, r, "/config?", err)
-		return
-	}
-
-	// executing template named "ca"
-	executeTemplate(w, "ca", data)
+	session.Values["authenticated"] = true
+	session.Save(r, w)
 }
 
 func loginHandler(w http.ResponseWriter, r *http.Request) {
+	// nobody knows a generated password before it has been shown
+	if config.Config.ShowGeneratedPassword && r.Method != http.MethodPost {
+		http.Redirect(w, r, "/savepassword", http.StatusFound)
+		return
+	}
 	if r.Method == http.MethodPost {
 		r.ParseForm()
 		if r.FormValue("password") == config.Config.Password {
-			session, _ := store.Get(r, "session")
-			session.Options = &sessions.Options{
-				Path:     "/",
-				MaxAge:   604800, // 7 days
-				HttpOnly: true,
-				Secure:   config.Config.SecureConnection,
-				SameSite: http.SameSiteLaxMode,
-			}
-			session.Values["authenticated"] = true
-			session.Save(r, w)
+			logIn(w, r)
 			http.Redirect(w, r, "/", http.StatusFound)
 		} else {
 			// delay brute force
@@ -1972,7 +1939,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func logoutHandler(w http.ResponseWriter, r *http.Request) {
-	session, _ := store.Get(r, "session")
+	session, _ := store.Get(r, sessionName())
 	session.Values["authenticated"] = false
 	session.Options.MaxAge = -1 // MaxAge < 0 means delete the cookie immediately.
 	session.Save(r, w)
@@ -2589,20 +2556,6 @@ func submitHandler(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, nextPage+"msg="+msg, http.StatusSeeOther)
 			return
 
-		case "enableHTTPS":
-			if err := config.GenerateServerCertificate(); err == nil {
-				// opt-in for a single password auth
-				password := ""
-				if r.FormValue("enablePassword") == "on" {
-					password = r.FormValue("password")
-				}
-				// restart with HTTPS listener
-				showRestartScreen(w, r, true, password, true)
-			} else {
-				redirectWithError(w, r, "/ca?", err)
-			}
-			return
-
 		case "keySend":
 			dest := r.FormValue("nodeId")
 			message := r.FormValue("keysendMessage")
@@ -2897,40 +2850,20 @@ func saveConfigHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if os.Getenv("NO_HTTPS") != "true" {
-			secureConnection, err := strconv.ParseBool(r.FormValue("secureConnection"))
+		// HTTPS is always on (unless NO_HTTPS): the page only edits the
+		// addresses its certificate covers
+		if _, ok := r.Form["serverIPs"]; ok && config.HTTPSPossible() && config.Config.SecureConnection &&
+			r.FormValue("serverIPs") != config.Config.ServerIPs {
+			config.Config.ServerIPs = r.FormValue("serverIPs")
+			// new connections pick up the certificate, no restart
+			err := config.GenerateServerCertificate()
+			if err == nil {
+				err = ReloadServerCertificate()
+			}
 			if err != nil {
+				log.Println("GenerateServerCertificate:", err)
 				redirectWithError(w, r, "/config?", err)
 				return
-			}
-
-			// display CA certificate installation instructions
-			if secureConnection && !config.Config.SecureConnection {
-				config.Config.ServerIPs = r.FormValue("serverIPs")
-				if err := config.Save(); err != nil {
-					redirectWithError(w, r, "/config?", err)
-					return
-				}
-				http.Redirect(w, r, "/ca", http.StatusSeeOther)
-				return
-			}
-
-			if r.FormValue("serverIPs") != config.Config.ServerIPs {
-				config.Config.ServerIPs = r.FormValue("serverIPs")
-				if secureConnection {
-					if err := config.GenerateServerCertificate(); err == nil {
-						showRestartScreen(w, r, true, config.Config.Password, true)
-					} else {
-						log.Println("GenereateServerCertificate:", err)
-						redirectWithError(w, r, "/config?", err)
-						return
-					}
-				}
-			}
-
-			if !secureConnection && config.Config.SecureConnection {
-				// restart to listen on HTTP only
-				showRestartScreen(w, r, false, "", true)
 			}
 		}
 
@@ -3036,7 +2969,7 @@ func saveConfigHandler(w http.ResponseWriter, r *http.Request) {
 				// show progress bar and log
 				go http.Redirect(w, r, "/loading", http.StatusSeeOther)
 			} else {
-				showRestartScreen(w, r, config.Config.SecureConnection, config.Config.Password, false)
+				showRestartScreen(w, r, false)
 			}
 			ps.Stop()
 
@@ -3108,14 +3041,6 @@ func backupHandler(w http.ResponseWriter, r *http.Request) {
 	} else {
 		redirectWithError(w, r, "/liquid?", err)
 	}
-}
-
-func downloadCaHandler(w http.ResponseWriter, r *http.Request) {
-	fileName := "CA.crt"
-	// Set the Content-Disposition header to suggest a filename
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s", fileName))
-	// Serve the file for download
-	http.ServeFile(w, r, filepath.Join(config.Config.DataDir, fileName))
 }
 
 // shows peerswapd log

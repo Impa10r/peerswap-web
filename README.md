@@ -44,7 +44,7 @@ Please note that configuration files of the Docker version are not compatible wi
 
 Install golang from https://go.dev/doc/install
 
-Install and configure PeerSwap. Please consult [these instructions for LND](https://github.com/ElementsProject/peerswap/blob/master/docs/setup_lnd.md) and [these for CLN](https://github.com/ElementsProject/peerswap/blob/master/docs/setup_cln.md).
+Install and configure PeerSwap. Please consult [these instructions for LND](https://github.com/Impa10r/peerswap/blob/master/docs/setup_lnd.md) and [these for CLN](https://github.com/Impa10r/peerswap/blob/master/docs/setup_cln.md).
 
 Clone the repository and build PeerSwap Web UI:
 
@@ -110,7 +110,15 @@ To enable downloading of a backup file of the Elements wallet it is necessary to
 
 ***Warning*** If you tried PS Web's Docker version first and then switched to the one built from source, the configuration files will be incorrect. The easiest way to fix this is to delete ```peerswap.conf``` and ```pswebconfig.json```.
 
-PeerSwap Web UI can be initialized in HTTPS mode with a pre-set password using -password key. CA and server certificates will be generated and saved in the data folder. See more [here](https://github.com/Impa10r/peerswap-web/blob/main/SECURITY.md).
+### HTTPS
+
+PeerSwap Web UI serves its pages over HTTPS by default, on the same port 1984 as plain HTTP: each connection is told apart by its first byte. Installs that used HTTPS before this keep their separate HTTPS port (1985). On first start (including the first start after upgrading from a version without HTTPS by default) it creates a local Root CA and a server certificate in the data folder, and a login password. On the first visit over HTTPS it shows this password once and asks you to log in with it right away, so your browser can offer to save it. It is also stored as ```Password``` in ```pswebconfig.json```. Installs that already used HTTPS keep their port and password. It can only be turned off with NO_HTTPS. Client certificates are no longer supported: installs that used them get a generated password in the same way.
+
+Plain HTTP then only serves a page that helps to trust the Root CA: open ```http://<your node>:1984```, download the certificate, follow the steps for your device and click Test and continue, which opens ```https://<your node>:1984```. Devices that already trust the CA go straight to HTTPS.
+
+The server certificate covers localhost, the host name, ```<hostname>.local``` and the IPv4 addresses of the machine. Other addresses, such as the LAN address of a Docker host, a Tailscale IP or a DNS name, go in PSWeb Addresses on the Config page. If you open PSWeb at an address the certificate does not cover, it takes you to the Config page with that address filled in, and saving updates the certificate without a restart.
+
+To start with a password of your choice, use the -password key. HTTPS is always on, except with the ```NO_HTTPS=true``` environment variable where the connection is secured elsewhere. Umbrel sets it: umbrelOS serves its apps over HTTPS with its own Umbrel Local HTTPS CA, which can be installed from its Settings. See more [here](https://github.com/Impa10r/peerswap-web/blob/main/SECURITY.md).
 
 ## Update
 

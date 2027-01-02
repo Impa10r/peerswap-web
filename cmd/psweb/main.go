@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/tls"
-	"crypto/x509"
 	"embed"
 	"fmt"
 	"html"
@@ -16,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"text/template"
 	"time"
 
@@ -35,7 +35,7 @@ import (
 
 const (
 	// App VERSION tag
-	VERSION = "v7.0.3"
+	VERSION = "v7.0.4"
 	// Unusable BTC balance
 	ANCHOR_RESERVE = 25_000
 	// assume creatediscountct=1 for mainnet in elements.conf
@@ -58,7 +58,9 @@ type AutoSwapParams struct {
 
 var (
 	aliasCache = safemap.New[string, string]()
-	templates  = template.New("")
+	// when an alias lookup last failed, so pages don't wait on it again
+	aliasMisses = safemap.New[string, time.Time]()
+	templates   = template.New("")
 	//go:embed static/*
 	staticFiles embed.FS
 	//go:embed templates/*.gohtml
@@ -95,13 +97,23 @@ var (
 
 func start() {
 
-	if config.Config.SecureConnection && config.Config.Password != "" {
-		// generate unique cookie
-		cookie, err := config.GeneratePassword(10)
-		if err != nil {
-			log.Panicln("Cannot generate cookie store")
+	if password := config.ApplyHTTPSDefault(); password != "" {
+		log.Println("HTTPS enabled with a generated login password. PSWeb shows it once on the first visit over HTTPS, and it is stored as Password in", filepath.Join(config.Config.DataDir, "pswebconfig.json"))
+	}
+
+	if config.Config.SecureConnection {
+		if err := config.EnsureCertificates(); err != nil {
+			log.Fatalln("Cannot create TLS certificates:", err)
 		}
-		store = sessions.NewCookieStore([]byte(cookie))
+		log.Println("Root CA SHA-256 fingerprint:", config.CAFingerprint())
+	}
+
+	if config.Config.SecureConnection && config.Config.Password != "" {
+		key, err := config.SessionKey()
+		if err != nil {
+			log.Panicln("Cannot create the session key:", err)
+		}
+		store = sessions.NewCookieStore(key)
 	}
 
 	if config.Config.Chain != "mainnet" {
@@ -167,26 +179,59 @@ func start() {
 	r.HandleFunc("/bitcoin", bitcoinHandler)
 	r.HandleFunc("/pegin", peginHandler)
 	r.HandleFunc("/bumpfee", bumpfeeHandler)
-	r.HandleFunc("/ca", caHandler)
 	r.HandleFunc("/premiums", globalPremiumsHandler)
 	r.HandleFunc("/login", loginHandler)
+	r.HandleFunc("/savepassword", savePasswordHandler)
 	r.HandleFunc("/logout", logoutHandler)
 	r.HandleFunc("/downloadca", downloadCaHandler)
 	r.HandleFunc("/af", afHandler)
 
-	if config.Config.SecureConnection {
-		// HTTP redirection
-		go func() {
-			httpMux := http.NewServeMux()
-			httpMux.HandleFunc("/", redirectToHTTPS)
-			log.Println("Listening on http://localhost:" + config.Config.ListenPort + " for redirection...")
-			if err := http.ListenAndServe(":"+config.Config.ListenPort, httpMux); err != nil {
-				log.Fatalf("Failed to start HTTP server: %v\n", err)
-			}
-		}()
+	r.HandleFunc(tlsCheckPath, tlsCheckHandler)
 
-		go serveHTTPS(authMiddleware(r))
-		log.Println("Listening HTTPS on port " + config.Config.SecurePort)
+	if config.Config.SecureConnection {
+		// Plain HTTP only helps the browser trust the CA and moves it to HTTPS
+		httpMux := http.NewServeMux()
+		httpMux.Handle("/static/", fs)
+		httpMux.HandleFunc("/downloadca", downloadCaHandler)
+		httpMux.HandleFunc("/", trustCaHandler)
+		httpServer := &http.Server{Handler: httpMux, ErrorLog: NewMuteLogger()}
+		httpsServer := newHTTPSServer(authMiddleware(r))
+
+		if config.Config.SecurePort == config.Config.ListenPort {
+			// one port for both: each connection goes to HTTPS or HTTP by
+			// its first byte
+			tlsL, plainL, err := listenSharedPort(":" + config.Config.ListenPort)
+			if err != nil {
+				log.Fatalf("Failed to listen on port %s: %v\n", config.Config.ListenPort, err)
+			}
+			go func() {
+				if err := httpsServer.ServeTLS(tlsL, "", ""); err != nil {
+					log.Fatalf("Failed to start HTTPS server: %v\n", err)
+				}
+			}()
+			go func() {
+				if err := httpServer.Serve(plainL); err != nil {
+					log.Fatalf("Failed to start HTTP server: %v\n", err)
+				}
+			}()
+			log.Println("Listening HTTPS and HTTP (to help install the CA certificate) on port " + config.Config.ListenPort)
+		} else {
+			httpServer.Addr = ":" + config.Config.ListenPort
+			go func() {
+				if err := httpServer.ListenAndServe(); err != nil {
+					log.Fatalf("Failed to start HTTP server: %v\n", err)
+				}
+			}()
+			log.Println("Listening on http://localhost:" + config.Config.ListenPort + " to help install the CA certificate")
+
+			httpsServer.Addr = ":" + config.Config.SecurePort
+			go func() {
+				if err := httpsServer.ListenAndServeTLS("", ""); err != nil {
+					log.Fatalf("Failed to start HTTPS server: %v\n", err)
+				}
+			}()
+			log.Println("Listening HTTPS on port " + config.Config.SecurePort)
+		}
 	} else {
 		// Start HTTP server
 		http.Handle("/", authMiddleware(r))
@@ -202,64 +247,49 @@ func start() {
 	go startTimer()
 }
 
-func redirectToHTTPS(w http.ResponseWriter, r *http.Request) {
-	url := "https://" + strings.Split(r.Host, ":")[0] + ":" + config.Config.SecurePort + r.URL.String()
-	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
-}
+// the server certificate, swapped in place when it is regenerated
+var (
+	serverCert   *tls.Certificate
+	serverCertMu sync.RWMutex
+)
 
-func serveHTTPS(handler http.Handler) {
-	// Load your certificate and private key
-	certFile := filepath.Join(config.Config.DataDir, "server.crt")
-	keyFile := filepath.Join(config.Config.DataDir, "server.key")
-
-	if !fileExists(certFile) {
-		// generate CA if does not exist
-		if !fileExists(filepath.Join(config.Config.DataDir, "CA.crt")) {
-			config.GenerateCA()
-		}
-		// generate from CA if does not exist
-		config.GenerateServerCertificate()
-	}
-
-	// Load your server certificate and private key
+// ReloadServerCertificate loads server.crt and server.key from disk, so that
+// new TLS connections use them without a restart
+func ReloadServerCertificate() error {
+	certFile, keyFile := config.ServerCertFiles()
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
+		return err
+	}
+	serverCertMu.Lock()
+	serverCert = &cert
+	serverCertMu.Unlock()
+	return nil
+}
+
+// newHTTPSServer returns the HTTPS server, with certificates in its TLSConfig
+func newHTTPSServer(handler http.Handler) *http.Server {
+	if err := ReloadServerCertificate(); err != nil {
 		log.Fatalf("Failed to load server certificate: %v", err)
 	}
 
-	// Load CA certificate
-	caCert, err := os.ReadFile(filepath.Join(config.Config.DataDir, "CA.crt"))
-	if err != nil {
-		log.Fatalf("Failed to load CA certificate: %v", err)
-	}
-	caCertPool := x509.NewCertPool()
-	caCertPool.AppendCertsFromPEM(caCert)
-
 	// Configure TLS settings
 	tlsConfig := &tls.Config{
-		Certificates: []tls.Certificate{cert},
-		ClientCAs:    caCertPool,
-		ClientAuth:   tls.RequireAndVerifyClientCert, // Require and verify client certificate
-		MinVersion:   tls.VersionTLS12,               // Force TLS 1.2 or higher
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			serverCertMu.RLock()
+			defer serverCertMu.RUnlock()
+			return serverCert, nil
+		},
+		// authentication is by password, never by client certificate
+		ClientAuth: tls.NoClientCert,
+		MinVersion: tls.VersionTLS12, // Force TLS 1.2 or higher
 	}
 
-	// Do not require client certificate if Password auth enabled
-	if config.Config.Password != "" {
-		tlsConfig.ClientAuth = tls.NoClientCert
-	}
-
-	server := &http.Server{
-		Addr:      ":" + config.Config.SecurePort,
+	return &http.Server{
 		Handler:   handler,
 		TLSConfig: tlsConfig,
 		// Assign the mute logger to prevent log spamming
 		ErrorLog: NewMuteLogger(),
-	}
-
-	// Start the HTTPS server
-	err = server.ListenAndServeTLS(certFile, keyFile)
-	if err != nil {
-		log.Fatalf("Failed to start HTTPS server: %v\n", err)
 	}
 }
 
@@ -1005,6 +1035,12 @@ func convertSwapsToHTMLTable(swaps []*peerswaprpc.PrettyPrintSwap, nodeId string
 		persist       = false // new tx costs to persist
 	)
 
+	peerKeys := make([]string, 0, len(swaps))
+	for _, swap := range swaps {
+		peerKeys = append(peerKeys, swap.PeerNodeId)
+	}
+	prefetchAliases(peerKeys)
+
 	for _, swap := range swaps {
 		// filter by node Id
 		if nodeId != "" && nodeId != swap.PeerNodeId {
@@ -1338,6 +1374,12 @@ func getNodeAlias(key string) string {
 		return "* closed channel *"
 	}
 
+	// a node unknown to lightning and mempool a moment ago (long closed,
+	// or on a test network) costs a lookup with a timeout every time
+	if failed, ok := aliasMisses.Read(key); ok && time.Since(failed) < time.Hour {
+		return shortKey(key)
+	}
+
 	// try lightning
 	alias = ln.GetAlias(key)
 
@@ -1346,9 +1388,9 @@ func getNodeAlias(key string) string {
 		alias = internet.GetNodeAlias(key)
 	}
 
-	if alias == "" {
-		// return first 20 chars of key
-		return key[:20]
+	if alias == "" || alias == shortKey(key) {
+		aliasMisses.Write(key, time.Now())
+		return shortKey(key)
 	}
 
 	// An alias is 32 bytes chosen by the remote node and psweb renders it with
@@ -1360,6 +1402,38 @@ func getNodeAlias(key string) string {
 	aliasCache.Write(key, alias)
 
 	return alias
+}
+
+// shortKey is the first 20 characters of a node key, shown without an alias
+func shortKey(key string) string {
+	if len(key) > 20 {
+		return key[:20]
+	}
+	return key
+}
+
+// prefetchAliases looks up the aliases of these nodes in parallel, so that
+// a page of swaps waits for the slowest lookup instead of all of them
+func prefetchAliases(keys []string) {
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	seen := make(map[string]bool)
+	for _, key := range keys {
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if _, ok := aliasCache.Read(key); ok {
+			continue
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(key string) {
+			defer func() { <-sem; wg.Done() }()
+			getNodeAlias(key)
+		}(key)
+	}
+	wg.Wait()
 }
 
 // preemptively load all Aliases in cache
@@ -1698,10 +1772,13 @@ func onchainTxFee(asset, txId string) (int64, bool) {
 	return fee, save
 }
 
-func showRestartScreen(w http.ResponseWriter, r *http.Request, enableHTTPS bool, password string, exit bool) {
+func showRestartScreen(w http.ResponseWriter, r *http.Request, exit bool) {
 	w.Header().Set("Content-Type", "text/html")
 	host := strings.Split(r.Host, ":")[0]
 	url := fmt.Sprintf("http://%s:%s", host, config.Config.ListenPort)
+	if r.TLS != nil {
+		url = fmt.Sprintf("https://%s:%s", host, config.Config.SecurePort)
+	}
 
 	html := fmt.Sprintf(`
 		<!DOCTYPE html>
@@ -1733,14 +1810,6 @@ func showRestartScreen(w http.ResponseWriter, r *http.Request, enableHTTPS bool,
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprint(w, html)
 
-	if !enableHTTPS && config.Config.Password != "" {
-		// delete cookie
-		session, _ := store.Get(r, "session")
-		session.Values["authenticated"] = false
-		session.Options.MaxAge = -1 // MaxAge < 0 means delete the cookie immediately.
-		session.Save(r, w)
-	}
-
 	// Flush the response writer to ensure the message is sent before shutdown
 	if flusher, ok := w.(http.Flusher); ok {
 		flusher.Flush()
@@ -1749,9 +1818,6 @@ func showRestartScreen(w http.ResponseWriter, r *http.Request, enableHTTPS bool,
 	// Delay to ensure the message is displayed
 	time.Sleep(1 * time.Second)
 
-	config.Config.Password = password
-	config.Config.SecureConnection = enableHTTPS
-	config.Save()
 	if exit {
 		log.Println("Restart requested, stopping PSWeb.")
 		// assume systemd will restart it

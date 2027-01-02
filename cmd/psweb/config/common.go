@@ -1,6 +1,9 @@
 package config
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"log"
 	"os"
@@ -53,6 +56,12 @@ type Configuration struct {
 	ServerIPs               string
 	SecurePort              string
 	Password                string
+	// set once HTTPS has been turned on by default, so that a later choice
+	// to disable it is respected
+	HTTPSDefaultApplied bool
+	// a generated Password the UI shows once, until the user confirms
+	// saving it
+	ShowGeneratedPassword bool
 }
 
 var Config Configuration
@@ -176,6 +185,57 @@ func Load(dataDir string, network string) {
 	SavePS()
 }
 
+// HTTPSPossible is false where TLS is terminated elsewhere (Umbrel sets
+// NO_HTTPS, its app proxy serves the UI over its own connection)
+func HTTPSPossible() bool {
+	return os.Getenv("NO_HTTPS") == ""
+}
+
+// ApplyHTTPSDefault keeps HTTPS on, with a login password, wherever it is
+// possible (not NO_HTTPS). It switches on new and upgraded installs, and
+// those that turned it off on the Config page before the option was
+// removed. Installs that already use HTTPS keep their port and password.
+// Returns the generated password, or "" when none was generated.
+func ApplyHTTPSDefault() string {
+	if !HTTPSPossible() {
+		return ""
+	}
+	if Config.SecureConnection && Config.Password != "" && Config.HTTPSDefaultApplied {
+		return ""
+	}
+
+	if !Config.SecureConnection {
+		// HTTPS shares the HTTP port. Installs that already used HTTPS keep
+		// their separate port, which their bookmarks point to.
+		Config.SecurePort = Config.ListenPort
+		if !Config.HTTPSDefaultApplied {
+			// HTTPS was never in use, so no device relies on an existing
+			// CA yet: replace one from an older version, which browsers
+			// show unnamed and may not accept as an authority
+			retireLegacyCA()
+		}
+	}
+
+	// no password: HTTPS was off, the install used client certificates,
+	// which are no longer supported, or it was cleared by hand
+	generated := ""
+	if Config.Password == "" {
+		password, err := GeneratePassword(12)
+		if err != nil {
+			log.Println("Cannot generate password:", err)
+			return ""
+		}
+		Config.Password = password
+		Config.ShowGeneratedPassword = true
+		generated = password
+	}
+
+	Config.SecureConnection = true
+	Config.HTTPSDefaultApplied = true
+	Save()
+	return generated
+}
+
 // saves PS Web config to pswebconfig.json
 func Save() error {
 	jsonData, err := json.MarshalIndent(Config, "", "  ")
@@ -184,7 +244,8 @@ func Save() error {
 		return err
 	}
 	filename := filepath.Join(Config.DataDir, "pswebconfig.json")
-	err = os.WriteFile(filename, jsonData, 0644)
+	// holds the login password and RPC credentials
+	err = os.WriteFile(filename, jsonData, 0600)
 	if err != nil {
 		log.Println("Error saving config file:", err)
 		return err
@@ -212,4 +273,24 @@ func GetHostname() string {
 	}
 
 	return hostname
+}
+
+// SessionKey returns the key that signs login cookies. It is kept in
+// session.key, so logins survive restarts, and mixed with the password, so
+// changing the password logs every browser out.
+func SessionKey() ([]byte, error) {
+	path := filepath.Join(Config.DataDir, "session.key")
+	secret, err := os.ReadFile(path)
+	if err != nil || len(secret) < 32 {
+		secret = make([]byte, 32)
+		if _, err := rand.Read(secret); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(path, secret, 0600); err != nil {
+			return nil, err
+		}
+	}
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(Config.Password))
+	return mac.Sum(nil), nil
 }
