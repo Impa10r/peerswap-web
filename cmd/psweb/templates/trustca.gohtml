@@ -156,7 +156,10 @@ certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "PeerSwap Web UI" -i ~/Downloads
     .trust-step > .num { flex: none; width: 2em; height: 2em; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 2px solid currentColor; }
     .trust-step > .body { flex: 1; min-width: 0; }
     .fingerprint { font-family: monospace; word-break: break-all; font-size: 0.85em; }
+    /* blank while the trust check runs, so trusted devices don't see a flash */
+    html.trust-checking section { visibility: hidden; }
   </style>
+  <script>document.documentElement.classList.add('trust-checking');</script>
 </head>
 <body>
   <section class="section">
@@ -253,11 +256,18 @@ certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "PeerSwap Web UI" -i ~/Downloads
         });
       });
 
+      function reveal() { document.documentElement.classList.remove('trust-checking'); }
+      // show the page anyway if the check is slow
+      var revealTimer = setTimeout(reveal, 1500);
+
       // a device that already trusts the CA goes straight through
       check(function (ok) {
         if (ok) {
           document.getElementById('trusted').hidden = false;
           go();
+        } else {
+          clearTimeout(revealTimer);
+          reveal();
         }
       });
     })();
